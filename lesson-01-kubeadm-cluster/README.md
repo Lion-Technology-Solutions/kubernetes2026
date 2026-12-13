@@ -22,6 +22,8 @@ destroy.sh ──► Terraform destroy ──► everything deleted, charges sto
 
 ## Prerequisites (install once)
 
+Full step-by-step guide: [../PREREQUISITES.md](../PREREQUISITES.md). Quick route from the repo root: `./install-tools.sh`, then `aws configure`, then `./install-tools.sh --check`.
+
 | Tool | Check | Install |
 |---|---|---|
 | AWS account + AWS CLI v2 | `aws sts get-caller-identity` | https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html, then `aws configure` |
