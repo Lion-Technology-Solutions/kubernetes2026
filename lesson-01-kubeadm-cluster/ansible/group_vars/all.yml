@@ -1,0 +1,11 @@
+# Kubernetes minor release from pkgs.k8s.io. kubeadm, kubelet and kubectl all come from this channel.
+kubernetes_minor: "v1.37"
+
+# Calico network add-on (CNI). Check https://github.com/projectcalico/calico/releases for newer versions.
+calico_version: "v3.30.3"
+
+# Pod network for Calico. Must not overlap the VPC (10.240.0.0/16 by default).
+pod_network_cidr: "192.168.0.0/16"
+
+# Where the playbook saves a ready-to-use kubeconfig on your laptop.
+local_kubeconfig: "{{ playbook_dir }}/../kubeconfig"

@@ -1,0 +1,134 @@
+---
+- name: Set the hostname to the inventory name (control-plane, worker-1, ...)
+  ansible.builtin.hostname:
+    name: "{{ inventory_hostname }}"
+
+- name: Let every node resolve the others by name
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    marker: "# {mark} LIONTECH KUBERNETES NODES"
+    block: |
+      {% for host in groups['k8s_cluster'] %}
+      {{ hostvars[host]['private_ip'] }} {{ host }}
+      {% endfor %}
+
+- name: Turn swap off now (the kubelet will not start with swap on by default)
+  ansible.builtin.command: swapoff -a
+  changed_when: false
+
+- name: Keep swap off after a reboot
+  ansible.builtin.replace:
+    path: /etc/fstab
+    regexp: '^([^#].*\sswap\s.*)$'
+    replace: '# \1'
+
+- name: Load the kernel modules Kubernetes networking needs at boot
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/kubernetes.conf
+    mode: "0644"
+    content: |
+      overlay
+      br_netfilter
+
+- name: Load the kernel modules now
+  ansible.builtin.command: "modprobe {{ item }}"
+  loop: [overlay, br_netfilter]
+  changed_when: false
+
+- name: Let bridged traffic reach iptables and enable IP forwarding
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/99-kubernetes.conf
+    mode: "0644"
+    content: |
+      net.bridge.bridge-nf-call-iptables  = 1
+      net.bridge.bridge-nf-call-ip6tables = 1
+      net.ipv4.ip_forward                 = 1
+  register: sysctl_file
+
+- name: Apply the kernel settings
+  ansible.builtin.command: sysctl --system
+  when: sysctl_file.changed
+  changed_when: true
+
+- name: Install base packages
+  ansible.builtin.apt:
+    name: [apt-transport-https, ca-certificates, curl, gpg, jq, bash-completion]
+    state: present
+    update_cache: true
+
+- name: Add Docker's repository (for the containerd.io package, containerd 2.x)
+  ansible.builtin.deb822_repository:
+    name: docker
+    types: [deb]
+    uris: https://download.docker.com/linux/ubuntu
+    suites: ["{{ ansible_facts['distribution_release'] }}"]
+    components: [stable]
+    signed_by: https://download.docker.com/linux/ubuntu/gpg
+
+- name: Add the Kubernetes {{ kubernetes_minor }} repository (pkgs.k8s.io)
+  ansible.builtin.deb822_repository:
+    name: kubernetes
+    types: [deb]
+    uris: "https://pkgs.k8s.io/core:/stable:/{{ kubernetes_minor }}/deb/"
+    suites: ["/"]
+    signed_by: "https://pkgs.k8s.io/core:/stable:/{{ kubernetes_minor }}/deb/Release.key"
+
+- name: Install containerd, kubelet, kubeadm and kubectl
+  ansible.builtin.apt:
+    name: [containerd.io, kubelet, kubeadm, kubectl]
+    state: present
+    update_cache: true
+
+- name: Stop apt from upgrading the Kubernetes packages by accident (upgrades are done with kubeadm)
+  ansible.builtin.dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  loop: [kubelet, kubeadm, kubectl]
+
+- name: Check whether containerd already has the LionTech configuration
+  ansible.builtin.stat:
+    path: /etc/containerd/.liontech-configured
+  register: containerd_marker
+
+- name: Write containerd's full default configuration (the package ships with CRI disabled)
+  ansible.builtin.shell: containerd config default > /etc/containerd/config.toml
+  when: not containerd_marker.stat.exists
+  changed_when: true
+
+- name: Use the systemd cgroup driver, like the kubelet
+  ansible.builtin.replace:
+    path: /etc/containerd/config.toml
+    regexp: 'SystemdCgroup = false'
+    replace: 'SystemdCgroup = true'
+  register: cgroup_driver
+
+- name: Make sure the systemd cgroup driver is set
+  ansible.builtin.command: grep -q 'SystemdCgroup = true' /etc/containerd/config.toml
+  changed_when: false
+
+- name: Remember that containerd is configured
+  ansible.builtin.file:
+    path: /etc/containerd/.liontech-configured
+    state: touch
+    mode: "0644"
+  when: not containerd_marker.stat.exists
+
+- name: Restart containerd with the new configuration
+  ansible.builtin.systemd_service:
+    name: containerd
+    state: restarted
+    enabled: true
+  when: cgroup_driver.changed or not containerd_marker.stat.exists
+
+- name: Point crictl at containerd
+  ansible.builtin.copy:
+    dest: /etc/crictl.yaml
+    mode: "0644"
+    content: |
+      runtime-endpoint: unix:///run/containerd/containerd.sock
+      image-endpoint: unix:///run/containerd/containerd.sock
+
+- name: Enable the kubelet (it waits for kubeadm to give it a configuration)
+  ansible.builtin.systemd_service:
+    name: kubelet
+    enabled: true

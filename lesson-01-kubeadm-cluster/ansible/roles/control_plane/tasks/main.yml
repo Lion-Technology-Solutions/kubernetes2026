@@ -1,0 +1,96 @@
+---
+- name: Check whether the cluster already exists
+  ansible.builtin.stat:
+    path: /etc/kubernetes/admin.conf
+  register: admin_conf
+
+- name: Pull the control plane images first (shows progress instead of a long silent init)
+  ansible.builtin.command: kubeadm config images pull
+  when: not admin_conf.stat.exists
+  changed_when: true
+
+- name: Create the cluster with kubeadm init
+  ansible.builtin.command: >-
+    kubeadm init
+    --node-name {{ inventory_hostname }}
+    --apiserver-advertise-address {{ private_ip }}
+    --apiserver-cert-extra-sans {{ ansible_host }},{{ private_ip }}
+    --pod-network-cidr {{ pod_network_cidr }}
+  when: not admin_conf.stat.exists
+  register: kubeadm_init
+  changed_when: true
+
+- name: Show the kubeadm init summary
+  ansible.builtin.debug:
+    msg: "{{ kubeadm_init.stdout_lines[-12:] }}"
+  when: kubeadm_init is changed
+
+- name: Create ~/.kube for the ubuntu user
+  ansible.builtin.file:
+    path: /home/ubuntu/.kube
+    state: directory
+    owner: ubuntu
+    group: ubuntu
+    mode: "0700"
+
+- name: Give the ubuntu user the admin kubeconfig (so kubectl works on the control plane)
+  ansible.builtin.copy:
+    src: /etc/kubernetes/admin.conf
+    dest: /home/ubuntu/.kube/config
+    remote_src: true
+    owner: ubuntu
+    group: ubuntu
+    mode: "0600"
+
+- name: Turn on kubectl tab completion and the k alias for the ubuntu user
+  ansible.builtin.blockinfile:
+    path: /home/ubuntu/.bashrc
+    marker: "# {mark} LIONTECH KUBECTL"
+    block: |
+      source <(kubectl completion bash)
+      alias k=kubectl
+      complete -o default -F __start_kubectl k
+
+- name: Check whether Calico is already installed
+  ansible.builtin.command: kubectl get namespace tigera-operator
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: calico_namespace
+  failed_when: false
+  changed_when: false
+
+- name: Install the Tigera operator (manages Calico)
+  ansible.builtin.command: >-
+    kubectl create -f https://raw.githubusercontent.com/projectcalico/calico/{{ calico_version }}/manifests/tigera-operator.yaml
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  when: calico_namespace.rc != 0
+  changed_when: true
+
+- name: Download Calico's default installation settings
+  ansible.builtin.get_url:
+    url: "https://raw.githubusercontent.com/projectcalico/calico/{{ calico_version }}/manifests/custom-resources.yaml"
+    dest: /root/calico-custom-resources.yaml
+    mode: "0644"
+
+- name: Use our pod network in Calico's settings
+  ansible.builtin.replace:
+    path: /root/calico-custom-resources.yaml
+    regexp: 'cidr: 192\.168\.0\.0/16'
+    replace: "cidr: {{ pod_network_cidr }}"
+
+- name: Install Calico
+  ansible.builtin.command: kubectl create -f /root/calico-custom-resources.yaml
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  when: calico_namespace.rc != 0
+  changed_when: true
+
+- name: Create a join command for the workers (token valid for 2 hours)
+  ansible.builtin.command: kubeadm token create --print-join-command --ttl 2h
+  register: join_command
+  changed_when: true
+
+- name: Share the join command with the workers
+  ansible.builtin.set_fact:
+    kubeadm_join_command: "{{ join_command.stdout }}"
