@@ -1,0 +1,8 @@
+# A namespace is a virtual folder inside the cluster. Everything for the hospital app lives in "lthms".
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: lthms
+  labels:
+    app.kubernetes.io/part-of: lthms
+    environment: lab

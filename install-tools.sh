@@ -6,6 +6,8 @@
 #   ./install-tools.sh          install anything missing, then check everything
 #   ./install-tools.sh --check  only check (installs nothing)
 #
+# Docker is not installed by this script: install Docker Desktop (macOS/Windows) or Docker Engine (Linux).
+#
 set -euo pipefail
 
 K8S_MINOR="${K8S_MINOR:-v1.37}"
@@ -94,6 +96,8 @@ check terraform terraform version
 check ansible   ansible-playbook --version
 check kubectl   kubectl version --client
 check aws       aws --version
+check docker    docker --version
+if have docker && ! docker info >/dev/null 2>&1; then echo "  NOTE docker is installed but not running: start Docker Desktop"; fi
 
 say "Checking your AWS connection"
 if have aws && aws sts get-caller-identity --query '[Account,Arn]' --output text 2>/dev/null; then

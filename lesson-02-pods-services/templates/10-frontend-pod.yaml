@@ -1,0 +1,39 @@
+# The LionTech Health frontend as a single Pod.
+# apply:   kubectl apply -f manifests/10-frontend-pod.yaml
+# inspect: kubectl -n lthms get pod frontend -o wide
+#          kubectl -n lthms describe pod frontend
+#          kubectl -n lthms logs frontend
+apiVersion: v1                 # which API group/version defines this kind
+kind: Pod                      # what we are creating
+metadata:                      # who it is: name, namespace, labels
+  name: frontend
+  namespace: lthms
+  labels:
+    app: frontend                         # Services select Pods by labels like this one
+    tier: web
+    app.kubernetes.io/part-of: lthms
+spec:                          # what we want: the desired state
+  containers:
+    - name: frontend
+      image: __REGISTRY__/lthms-frontend:__TAG__
+      ports:
+        - name: http
+          containerPort: 8080
+      env:
+        - name: HOSPITAL_NAME
+          value: "LionTech Health"
+        - name: ENVIRONMENT
+          value: "Lesson 2"
+        # The downward API: Kubernetes fills these in, so the app can show where it runs.
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: NODE_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.nodeName
+        - name: POD_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.podIP
