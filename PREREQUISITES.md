@@ -15,6 +15,8 @@ Do this **before** class. It takes about 30–45 minutes. At the end, `./install
 | **Ansible** (ansible-core ≥ 2.15) | Installs Kubernetes on the servers | `ansible-playbook --version` |
 | **kubectl** v1.37 | Talks to your cluster | `kubectl version --client` |
 | **AWS CLI v2** | Gives Terraform your AWS credentials | `aws --version` |
+| **Docker Desktop** (or Docker Engine with buildx) | Builds the hospital app images from Lesson 2 | `docker buildx version` |
+| A free **Docker Hub** account and access token | Public image registry from Lesson 2 | hub.docker.com |
 
 ## Step 1 · Windows only: install WSL2 Ubuntu
 
@@ -77,12 +79,20 @@ unzip awscliv2.zip && sudo ./aws/install
 ```
 </details>
 
+## Step 3b · Docker and Docker Hub (needed from Lesson 2)
+
+- **macOS / Windows:** install Docker Desktop from docker.com and start it. On Windows, turn on *Settings → Resources → WSL integration* for Ubuntu.
+- **Linux:** install Docker Engine (docs.docker.com/engine/install) and add yourself to the `docker` group.
+- Create a free account at hub.docker.com, then *Account settings → Personal access tokens → Generate* (Read & Write). You paste this token when `docker login` asks for a password.
+
+Check: `docker buildx version` and `docker run --rm hello-world`.
+
 ## Step 4 · Connect to your AWS account
 
 Never use the root user for labs.
 
 1. Sign in to the AWS console → **IAM** → **Users** → **Create user** (for example `k8s-lab`).
-2. Attach the policy **AmazonEC2FullAccess** (covers EC2, VPC, security groups and key pairs — everything this lab creates).
+2. Attach the policies **AmazonEC2FullAccess** (EC2, VPC, security groups and key pairs: the Lesson 1 cluster) and **AmazonEC2ContainerRegistryFullAccess** (Amazon ECR, where you push the hospital app images from Lesson 2).
 3. Open the user → **Security credentials** → **Create access key** → *Command Line Interface (CLI)*. Copy the key ID and secret; never commit them to Git or share them.
 4. On your computer:
 

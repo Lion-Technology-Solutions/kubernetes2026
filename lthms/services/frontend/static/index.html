@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LionTech Health Management System</title>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <div class="banner" id="banner" hidden></div>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="/assets/favicon.svg" alt="" width="36" height="36">
+        <div><strong id="hospital-name">LionTech Health</strong><span>Health Management System</span></div>
+      </div>
+      <nav aria-label="Sections">
+        <button data-view="dashboard" class="active">Dashboard</button>
+        <button data-view="patients">Patients</button>
+        <button data-view="doctors">Doctors</button>
+        <button data-view="appointments">Appointments</button>
+        <button data-view="billing">Billing</button>
+        <button data-view="pharmacy">Pharmacy</button>
+        <button data-view="system">System</button>
+      </nav>
+      <p class="env" id="env"></p>
+    </aside>
+
+    <main>
+      <header class="topbar">
+        <h1 id="title">Dashboard</h1>
+        <span class="served" id="served" title="The frontend Pod that served this page"></span>
+      </header>
+
+      <section data-panel="dashboard">
+        <div class="cards" id="stats"></div>
+        <div class="grid-2">
+          <div class="panel"><h2>Today's appointments</h2><div id="today"></div></div>
+          <div class="panel"><h2>Pharmacy alerts</h2><div id="alerts"></div></div>
+        </div>
+      </section>
+
+      <section data-panel="patients" hidden>
+        <div class="toolbar">
+          <input id="patient-search" type="search" placeholder="Search by name or MRN" aria-label="Search patients">
+          <button class="primary" data-open="patient-form">Register patient</button>
+        </div>
+        <form class="panel form" id="patient-form" hidden>
+          <h2>Register a patient</h2>
+          <div class="fields">
+            <label>First name<input name="first_name" required></label>
+            <label>Last name<input name="last_name" required></label>
+            <label>Date of birth<input name="date_of_birth" type="date"></label>
+            <label>Gender<select name="gender"><option>Female</option><option>Male</option><option>Other</option></select></label>
+            <label>Phone<input name="phone"></label>
+            <label>Email<input name="email" type="email"></label>
+            <label>Blood type<select name="blood_type"><option></option><option>O+</option><option>O-</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option></select></label>
+            <label>Allergies<input name="allergies"></label>
+          </div>
+          <div class="actions"><button class="primary">Save patient</button><button type="button" data-close>Cancel</button></div>
+        </form>
+        <div class="panel" id="patients"></div>
+      </section>
+
+      <section data-panel="doctors" hidden>
+        <div class="cards small" id="departments"></div>
+        <div class="panel" id="doctors"></div>
+      </section>
+
+      <section data-panel="appointments" hidden>
+        <div class="toolbar">
+          <select id="appointment-filter" aria-label="Filter by status">
+            <option value="">All statuses</option><option>scheduled</option><option>checked-in</option><option>completed</option><option>cancelled</option>
+          </select>
+          <button class="primary" data-open="appointment-form">Book appointment</button>
+        </div>
+        <form class="panel form" id="appointment-form" hidden>
+          <h2>Book an appointment</h2>
+          <div class="fields">
+            <label>Patient<select name="patient_id" required></select></label>
+            <label>Doctor<select name="doctor_id" required></select></label>
+            <label>Date and time<input name="scheduled_at" type="datetime-local" required></label>
+            <label>Reason<input name="reason"></label>
+          </div>
+          <div class="actions"><button class="primary">Book</button><button type="button" data-close>Cancel</button></div>
+        </form>
+        <div class="panel" id="appointments"></div>
+      </section>
+
+      <section data-panel="billing" hidden>
+        <div class="cards" id="billing-summary"></div>
+        <div class="toolbar"><button class="primary" data-open="invoice-form">New invoice</button></div>
+        <form class="panel form" id="invoice-form" hidden>
+          <h2>Create an invoice</h2>
+          <div class="fields">
+            <label>Appointment<select name="appointment_id" required></select></label>
+            <label>Amount (USD)<input name="amount" type="number" min="1" step="0.01" required></label>
+            <label class="wide">Description<input name="description" placeholder="Optional"></label>
+          </div>
+          <div class="actions"><button class="primary">Create invoice</button><button type="button" data-close>Cancel</button></div>
+        </form>
+        <div class="panel" id="invoices"></div>
+      </section>
+
+      <section data-panel="pharmacy" hidden>
+        <div class="toolbar"><button class="primary" data-open="prescription-form">New prescription</button></div>
+        <form class="panel form" id="prescription-form" hidden>
+          <h2>Prescribe</h2>
+          <div class="fields">
+            <label>Patient<select name="patient_id" required></select></label>
+            <label>Medicine<select name="medicine_id" required></select></label>
+            <label>Dosage<input name="dosage" required placeholder="1 tablet twice daily"></label>
+            <label>Quantity<input name="quantity" type="number" min="1" value="10" required></label>
+          </div>
+          <div class="actions"><button class="primary">Save prescription</button><button type="button" data-close>Cancel</button></div>
+        </form>
+        <div class="grid-2">
+          <div class="panel"><h2>Prescriptions</h2><div id="prescriptions"></div></div>
+          <div class="panel"><h2>Medicine stock</h2><div id="medicines"></div></div>
+        </div>
+      </section>
+
+      <section data-panel="system" hidden>
+        <div class="toolbar">
+          <p class="hint">Each row is answered by a Pod through its Kubernetes Service. Refresh to see which Pod answers.</p>
+          <button class="primary" id="system-refresh">Refresh</button>
+        </div>
+        <div class="panel" id="system"></div>
+      </section>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

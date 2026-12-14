@@ -1,0 +1,19 @@
+# A small Pod for testing from inside the cluster: DNS lookups and HTTP calls to Services.
+#   kubectl apply -f manifests/examples/30-toolbox-pod.yaml
+#   kubectl -n lthms exec -it toolbox -- sh
+#     nslookup patient-service
+#     wget -qO- http://patient-service:8080/info
+#     wget -qO- http://patient-service.lthms.svc.cluster.local:8080/api/patients/stats
+apiVersion: v1
+kind: Pod
+metadata:
+  name: toolbox
+  namespace: lthms
+  labels:
+    app: toolbox
+spec:
+  containers:
+    - name: toolbox
+      image: busybox:1.37
+      command: ["sh", "-c", "echo toolbox ready; sleep 36000"]
+  terminationGracePeriodSeconds: 2

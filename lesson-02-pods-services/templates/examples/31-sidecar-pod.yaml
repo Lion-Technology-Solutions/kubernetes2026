@@ -1,0 +1,25 @@
+# Two containers in one Pod share the same network: the sidecar reaches the app on localhost.
+#   kubectl apply -f manifests/examples/31-sidecar-pod.yaml
+#   kubectl -n lthms get pod frontend-with-sidecar          # READY 2/2
+#   kubectl -n lthms logs frontend-with-sidecar -c health-checker -f
+#   kubectl -n lthms exec -it frontend-with-sidecar -c health-checker -- wget -qO- localhost:8080/info
+apiVersion: v1
+kind: Pod
+metadata:
+  name: frontend-with-sidecar
+  namespace: lthms
+  labels:
+    app: frontend-sidecar-demo
+spec:
+  containers:
+    - name: frontend
+      image: __REGISTRY__/lthms-frontend:__TAG__
+      ports:
+        - name: http
+          containerPort: 8080
+    - name: health-checker
+      image: busybox:1.37
+      command:
+        - sh
+        - -c
+        - while true; do echo "$(date +%T) $(wget -qO- http://localhost:8080/healthz)"; sleep 10; done

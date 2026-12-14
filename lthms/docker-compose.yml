@@ -1,0 +1,46 @@
+# LionTech Health Management System on one machine (no Kubernetes).
+#   cd lthms && docker compose up --build      then open http://localhost:8080
+# Service names here match the Kubernetes Service names, so the same images work in both.
+name: lthms
+
+x-backend: &backend
+  restart: unless-stopped
+  environment:
+    APP_VERSION: "1.0.0"
+  expose: ["8080"]
+
+services:
+  frontend:
+    build: { context: ., dockerfile: services/frontend/Dockerfile }
+    image: lthms-frontend:local
+    ports: ["8080:8080"]
+    environment:
+      HOSPITAL_NAME: "LionTech Health"
+      ENVIRONMENT: "docker compose"
+    depends_on: [patient-service, doctor-service, appointment-service, billing-service, pharmacy-service]
+    restart: unless-stopped
+
+  patient-service:
+    <<: *backend
+    build: { context: ., dockerfile: services/patient/Dockerfile }
+    image: lthms-patient-service:local
+
+  doctor-service:
+    <<: *backend
+    build: { context: ., dockerfile: services/doctor/Dockerfile }
+    image: lthms-doctor-service:local
+
+  appointment-service:
+    <<: *backend
+    build: { context: ., dockerfile: services/appointment/Dockerfile }
+    image: lthms-appointment-service:local
+
+  billing-service:
+    <<: *backend
+    build: { context: ., dockerfile: services/billing/Dockerfile }
+    image: lthms-billing-service:local
+
+  pharmacy-service:
+    <<: *backend
+    build: { context: ., dockerfile: services/pharmacy/Dockerfile }
+    image: lthms-pharmacy-service:local

@@ -1,0 +1,45 @@
+# Namespaces isolate names: this "patient" Pod and Service live in lthms-dev,
+# next to the ones in lthms, without clashing.
+#   kubectl apply -f manifests/examples/32-dev-namespace.yaml
+#   kubectl get pods -A -l app=patient
+#   From the toolbox Pod in lthms:  wget -qO- http://patient-service.lthms-dev:8080/info
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: lthms-dev
+  labels:
+    environment: dev
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: patient
+  namespace: lthms-dev
+  labels:
+    app: patient
+    tier: backend
+spec:
+  containers:
+    - name: patient
+      image: __REGISTRY__/lthms-patient-service:__TAG__
+      ports:
+        - name: http
+          containerPort: 8080
+      env:
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: patient-service
+  namespace: lthms-dev
+spec:
+  selector:
+    app: patient
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
