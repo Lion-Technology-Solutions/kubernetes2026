@@ -1,0 +1,41 @@
+# LionTech Academy · Kubernetes Lesson 1 · kubeadm cluster
+# Run after `terraform apply` (which writes inventory.ini):  ansible-playbook site.yml
+---
+- name: Wait for the new servers to accept SSH
+  hosts: k8s_cluster
+  gather_facts: false
+  tasks:
+    - name: Wait up to 5 minutes for SSH and cloud-init
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+
+    - name: Wait for cloud-init to finish (apt is locked until it does)
+      ansible.builtin.command: cloud-init status --wait
+      register: cloud_init
+      changed_when: false
+      failed_when: cloud_init.rc not in [0, 2]  # 2 = finished with warnings
+      become: true
+
+- name: Prepare every node (container runtime, kubeadm, kubelet, kubectl)
+  hosts: k8s_cluster
+  become: true
+  roles:
+    - common
+
+- name: Create the control plane with kubeadm init and install Calico
+  hosts: control_plane
+  become: true
+  roles:
+    - control_plane
+
+- name: Join the worker nodes
+  hosts: workers
+  become: true
+  roles:
+    - workers
+
+- name: Check the cluster and save the kubeconfig on your laptop
+  hosts: control_plane
+  become: true
+  roles:
+    - kubeconfig
