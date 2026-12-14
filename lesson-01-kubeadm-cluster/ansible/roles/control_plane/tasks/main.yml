@@ -79,12 +79,21 @@
     regexp: 'cidr: 192\.168\.0\.0/16'
     replace: "cidr: {{ pod_network_cidr }}"
 
-- name: Install Calico
-  ansible.builtin.command: kubectl create -f /root/calico-custom-resources.yaml
+- name: Wait until the operator's resource types (Installation, APIServer, Goldmane, Whisker) are registered
+  ansible.builtin.command: kubectl wait --for=condition=Established --timeout=180s crd --all
   environment:
     KUBECONFIG: /etc/kubernetes/admin.conf
-  when: calico_namespace.rc != 0
-  changed_when: true
+  changed_when: false
+
+- name: Install Calico (safe to re-run; retries while the operator finishes starting)
+  ansible.builtin.command: kubectl apply -f /root/calico-custom-resources.yaml
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  register: calico_apply
+  retries: 10
+  delay: 10
+  until: calico_apply.rc == 0
+  changed_when: "'created' in calico_apply.stdout or 'configured' in calico_apply.stdout"
 
 - name: Create a join command for the workers (token valid for 2 hours)
   ansible.builtin.command: kubeadm token create --print-join-command --ttl 2h
