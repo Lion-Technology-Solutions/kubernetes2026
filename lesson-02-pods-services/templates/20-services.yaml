@@ -1,0 +1,106 @@
+# Services give each group of Pods a stable name and IP. The selector picks Pods by label.
+# ClusterIP: reachable inside the cluster as http://<service-name>:8080
+# NodePort:  the frontend is also open on every node at port 30080 → http://<node-public-ip>:30080
+# apply: kubectl apply -f manifests/20-services.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: patient-service
+  namespace: lthms
+  labels:
+    app: patient
+    app.kubernetes.io/part-of: lthms
+spec:
+  type: ClusterIP
+  selector:
+    app: patient
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: doctor-service
+  namespace: lthms
+  labels:
+    app: doctor
+    app.kubernetes.io/part-of: lthms
+spec:
+  type: ClusterIP
+  selector:
+    app: doctor
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: appointment-service
+  namespace: lthms
+  labels:
+    app: appointment
+    app.kubernetes.io/part-of: lthms
+spec:
+  type: ClusterIP
+  selector:
+    app: appointment
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: billing-service
+  namespace: lthms
+  labels:
+    app: billing
+    app.kubernetes.io/part-of: lthms
+spec:
+  type: ClusterIP
+  selector:
+    app: billing
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pharmacy-service
+  namespace: lthms
+  labels:
+    app: pharmacy
+    app.kubernetes.io/part-of: lthms
+spec:
+  type: ClusterIP
+  selector:
+    app: pharmacy
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: lthms
+  labels:
+    app: frontend
+    app.kubernetes.io/part-of: lthms
+spec:
+  type: NodePort
+  selector:
+    app: frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      nodePort: 30080
