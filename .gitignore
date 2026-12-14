@@ -11,6 +11,8 @@ crash.log
 *.pem
 **/ansible/inventory.ini
 **/kubeconfig
+# ...but not the Ansible role that creates it
+!**/ansible/roles/kubeconfig/
 **/join-command.sh
 *.retry
 
