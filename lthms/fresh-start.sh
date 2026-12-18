@@ -14,7 +14,7 @@
 # or the script asks for it (typing is hidden). The token is never saved.
 #
 # Deletes: Docker Hub repositories <user>/lthms-*  ·  local images named lthms-* (any registry,
-# any tag) and the Docker Compose stack  ·  the build cache  ·  .registry.env and lesson-*/manifests/
+# any tag) and the Docker Compose stack  ·  the build cache  ·  .registry.env and NN-*/manifests/
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -62,7 +62,7 @@ if [ "$DO_DOCKERHUB" = 1 ]; then
 fi
 if [ "$DO_LOCAL" = 1 ]; then
   echo "  - This computer: every image named lthms-*, the Docker Compose stack and its volumes, the build cache"
-  echo "  - Generated files: .registry.env and lesson-*/manifests/"
+  echo "  - Generated files: .registry.env and NN-*/manifests/"
 fi
 [ "$DO_ECR" = 1 ] && echo "  - Amazon ECR: the six lthms-* repositories (via ./cleanup-registries.sh)"
 echo
@@ -132,8 +132,8 @@ if [ "$DO_LOCAL" = 1 ]; then
   docker image prune -f >/dev/null 2>&1 || true
 
   rm -f .registry.env
-  rm -rf ../lesson-*/manifests
-  echo "  removed .registry.env and lesson-*/manifests/"
+  rm -rf ../[0-9][0-9]-*/manifests
+  echo "  removed .registry.env and NN-*/manifests/"
 fi
 
 printf '\n\033[1;32mFresh start ready.\033[0m Rebuild and push with:  ./build-push.sh -u %s\n' "${DOCKERHUB_USER:-<dockerhub-user>}"

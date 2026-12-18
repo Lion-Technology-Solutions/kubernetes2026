@@ -61,8 +61,8 @@ The script:
 3. tags and pushes them:
    - `docker.io/<user>/lthms-<service>:<tag>`
    - `<account>.dkr.ecr.<region>.amazonaws.com/lthms-<service>:<tag>`
-4. writes `.registry.env` and runs `./render-manifests.sh`, which turns every `lesson-*/templates/*.yaml`
-   into ready-to-apply `lesson-*/manifests/*.yaml` with your image names.
+4. writes `.registry.env` and runs `./render-manifests.sh`, which turns every `NN-*/templates/*.yaml`
+   into ready-to-apply `NN-*/manifests/*.yaml` with your image names.
 
 Switch the manifests between registries at any time:
 

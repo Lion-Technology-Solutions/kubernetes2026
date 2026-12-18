@@ -108,7 +108,7 @@ else
 fi
 
 if [ "$fail" -eq 0 ]; then
-  say "All set. Next: cd lesson-01-kubeadm-cluster && ./startup.sh -n <yourname>"
+  say "All set. Next: cd 01-kubeadm-cluster && ./startup.sh -n <yourname>"
 else
   say "Fix the items above, then run ./install-tools.sh --check again."
   exit 1

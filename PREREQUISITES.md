@@ -121,7 +121,7 @@ You should see `OK` for git, terraform, ansible, kubectl, aws and your AWS conne
 ## In class
 
 ```bash
-cd lesson-01-kubeadm-cluster
+cd 01-kubeadm-cluster
 ./startup.sh -n yourname     # builds the 3-node cluster (~10–12 min)
 ./destroy.sh                 # ALWAYS run at the end of the lab
 ```

@@ -30,7 +30,7 @@ port="$(kubectl get svc "$service" -n "$namespace" -o jsonpath='{.spec.ports[0].
 if [ -z "$port" ]; then
   port="$(terraform output -json app_urls | tr -d '[]"' | tr ',' '\n' | head -1 | sed 's/.*://')"
   echo "Service $service in namespace $namespace has no NodePort yet."
-  echo "Create it first:  kubectl apply -f ../lesson-02-pods-services/manifests/20-services.yaml"
+  echo "Create it first:  kubectl apply -f ../02-pods-services/manifests/20-services.yaml"
   echo
 fi
 

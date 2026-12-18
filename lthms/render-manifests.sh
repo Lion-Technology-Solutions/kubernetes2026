@@ -5,7 +5,7 @@
 #   ./render-manifests.sh ecr           images from your private Amazon ECR (run ./ecr-pull-secret.sh)
 #
 # Reads the registries and tag that build-push.sh saved in .registry.env.
-# Each lesson-NN-*/templates/*.yaml becomes lesson-NN-*/manifests/*.yaml with
+# Each NN-*/templates/*.yaml (01-..., 02-...) becomes NN-*/manifests/*.yaml with
 #   __REGISTRY__ → docker.io/<user>  or  <account>.dkr.ecr.<region>.amazonaws.com
 #   __TAG__      → the image tag, e.g. 1.0.0
 set -euo pipefail
@@ -24,7 +24,7 @@ esac
 [ -n "$REGISTRY" ] || { echo "Nothing was pushed to $CHOICE. Run ./build-push.sh with that registry first."; exit 1; }
 
 count=0
-for templates in ../lesson-*/templates; do
+for templates in ../[0-9][0-9]-*/templates; do
   [ -d "$templates" ] || continue
   out="$(dirname "$templates")/manifests"
   rm -rf "$out"

@@ -44,7 +44,7 @@ files into `manifests/` with **your** image names. Always apply from `manifests/
 ### 0 · Start your cluster first (it takes about 10 minutes)
 
 ```bash
-cd kubernetes2026/lesson-01-kubeadm-cluster
+cd kubernetes2026/01-kubeadm-cluster
 ./startup.sh -n yourname
 export KUBECONFIG=$PWD/kubeconfig
 ```
@@ -63,7 +63,7 @@ docker compose up --build        # http://localhost:8080, then Ctrl+C and: docke
 ```bash
 cd kubernetes2026/lthms
 ./build-push.sh -u <your-dockerhub-user>          # Docker Hub + ECR
-ls ../lesson-02-pods-services/manifests           # generated for you
+ls ../02-pods-services/manifests           # generated for you
 ```
 
 Check: Docker Hub shows six `lthms-*` repositories; in AWS,
@@ -72,7 +72,7 @@ Check: Docker Hub shows six `lthms-*` repositories; in AWS,
 ### 3 · Read the YAML
 
 ```bash
-cd ../lesson-02-pods-services
+cd ../02-pods-services
 cat manifests/10-frontend-pod.yaml
 kubectl explain pod.spec.containers
 kubectl explain pod.spec.containers.ports --recursive | head -20
@@ -126,7 +126,7 @@ The `frontend` Service is a **NodePort**: Kubernetes opens port 30080 on every n
 on the public IP of **any** server in the cluster. List them and check each one:
 
 ```bash
-../lesson-01-kubeadm-cluster/app-urls.sh
+../01-kubeadm-cluster/app-urls.sh
 ```
 
 ```
@@ -189,7 +189,7 @@ kubectl create service clusterip demo --tcp=80:8080 --dry-run=client -o yaml
 ```bash
 kubectl config set-context --current --namespace=default
 kubectl delete namespace lthms lthms-dev
-cd ../lesson-01-kubeadm-cluster && ./destroy.sh
+cd ../01-kubeadm-cluster && ./destroy.sh
 ```
 
 Keep your images in Docker Hub and ECR: later lessons use them. ECR storage for these images costs a few cents a month.
@@ -202,4 +202,4 @@ Keep your images in Docker Hub and ECR: later lessons use them. ECR storage for 
 | `exec format error` in logs | Image built for Apple Silicon (arm64). `build-push.sh` builds `linux/amd64` by default: rebuild with it. |
 | Pod `Pending` | `kubectl describe pod`: nodes NotReady? Wait for Calico (`kubectl get pods -n calico-system`). |
 | A page says *service unavailable* | That backend Pod or its Service is missing: `kubectl get pods,svc`. |
-| Port 30080 does not open | Run `../lesson-01-kubeadm-cluster/app-urls.sh`. Use `http`, not `https`. Your IP may have changed: re-run `./startup.sh` in Lesson 1 to update the firewall (add `-o` to let the whole class open it). |
+| Port 30080 does not open | Run `../01-kubeadm-cluster/app-urls.sh`. Use `http`, not `https`. Your IP may have changed: re-run `./startup.sh` in Lesson 1 to update the firewall (add `-o` to let the whole class open it). |

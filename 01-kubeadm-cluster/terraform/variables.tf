@@ -37,7 +37,7 @@ variable "nodeport_cidr" {
 }
 
 variable "app_node_port" {
-  description = "NodePort of the LionTech Health frontend Service (lesson-02 templates/20-services.yaml). Used to print the app's addresses."
+  description = "NodePort of the LionTech Health frontend Service (02-pods-services/templates/20-services.yaml). Used to print the app's addresses."
   type        = number
   default     = 30080
 

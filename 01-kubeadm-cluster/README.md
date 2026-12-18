@@ -39,7 +39,7 @@ Your AWS user needs permission to create EC2 instances, VPCs, security groups an
 
 ```bash
 git clone https://github.com/Lion-Technology-Solutions/kubernetes2026.git
-cd kubernetes2026/lesson-01-kubeadm-cluster
+cd kubernetes2026/01-kubeadm-cluster
 ./startup.sh -n yourname          # -r us-east-2 to pick another region
 ```
 
@@ -120,7 +120,7 @@ ansible-playbook site.yml                      # builds the cluster
 ## Files
 
 ```
-lesson-01-kubeadm-cluster/
+01-kubeadm-cluster/
 ├── startup.sh            # one command: Terraform + Ansible + kubeconfig
 ├── destroy.sh            # one command: delete everything
 ├── app-urls.sh           # every node's public URL for a NodePort app, and whether it answers
