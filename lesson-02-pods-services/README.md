@@ -122,13 +122,21 @@ kubectl get endpointslices
 kubectl describe service patient-service      # Endpoints = the patient Pod's IP
 ```
 
-Find a node's public IP and open the app:
+The `frontend` Service is a **NodePort**: Kubernetes opens port 30080 on every node, so the app answers
+on the public IP of **any** server in the cluster. List them and check each one:
 
 ```bash
-(cd ../lesson-01-kubeadm-cluster/terraform && terraform output worker_public_ips)
+../lesson-01-kubeadm-cluster/app-urls.sh
 ```
 
-Browse to `http://<worker-ip>:30080`. Every page now works. Open **System**: each row shows the Pod,
+```
+NODE            URL                                CHECK
+control-plane   http://54.x.x.10:30080             OK
+worker-1        http://3.x.x.21:30080              OK
+worker-2        http://3.x.x.22:30080              OK
+```
+
+Open any of them in your browser. Every page now works. Open **System**: each row shows the Pod,
 node and IP that answered through its Service. Book an appointment: the appointment-service calls
 patient-service and doctor-service by their Service names.
 
@@ -194,4 +202,4 @@ Keep your images in Docker Hub and ECR: later lessons use them. ECR storage for 
 | `exec format error` in logs | Image built for Apple Silicon (arm64). `build-push.sh` builds `linux/amd64` by default: rebuild with it. |
 | Pod `Pending` | `kubectl describe pod`: nodes NotReady? Wait for Calico (`kubectl get pods -n calico-system`). |
 | A page says *service unavailable* | That backend Pod or its Service is missing: `kubectl get pods,svc`. |
-| Port 30080 does not open | Use a **worker or control-plane public IP**, `http` not `https`; your IP may have changed: re-run `./startup.sh` in Lesson 1 to update the firewall. |
+| Port 30080 does not open | Run `../lesson-01-kubeadm-cluster/app-urls.sh`. Use `http`, not `https`. Your IP may have changed: re-run `./startup.sh` in Lesson 1 to update the firewall (add `-o` to let the whole class open it). |

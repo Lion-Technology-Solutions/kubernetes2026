@@ -1,5 +1,6 @@
 locals {
-  name = "lt-k8s-${var.student_name}"
+  name          = "lt-k8s-${var.student_name}"
+  nodeport_cidr = var.nodeport_cidr != "" ? var.nodeport_cidr : var.allowed_cidr
 }
 
 # ── Ubuntu 24.04 LTS (Noble) from Canonical ──────────────────────────────────
@@ -93,13 +94,15 @@ resource "aws_vpc_security_group_ingress_rule" "api_server" {
   description       = "Kubernetes API from your IP (kubectl)"
 }
 
+# NodePort Services: kube-proxy opens the same port on EVERY node, so the app answers on the
+# public IP of the control plane and of each worker (for example http://<node-ip>:30080).
 resource "aws_vpc_security_group_ingress_rule" "node_ports" {
   security_group_id = aws_security_group.nodes.id
-  cidr_ipv4         = var.allowed_cidr
+  cidr_ipv4         = local.nodeport_cidr
   ip_protocol       = "tcp"
   from_port         = 30000
   to_port           = 32767
-  description       = "NodePort Services from your IP"
+  description       = local.nodeport_cidr == var.allowed_cidr ? "NodePort Services from your IP" : "NodePort Services from ${local.nodeport_cidr}"
 }
 
 resource "aws_vpc_security_group_egress_rule" "all" {

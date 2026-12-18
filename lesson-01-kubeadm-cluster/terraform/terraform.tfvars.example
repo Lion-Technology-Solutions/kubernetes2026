@@ -1,5 +1,7 @@
-# Copy to terraform.tfvars and edit. scripts/up.sh creates it for you.
+# Copy to terraform.tfvars and edit. startup.sh creates it for you.
 region       = "us-east-1"
 student_name = "student"
 allowed_cidr = "203.0.113.10/32" # your public IP: curl -s https://checkip.amazonaws.com
 worker_count = 2
+# nodeport_cidr = "0.0.0.0/0"     # optional: let anyone open NodePort apps (default: only allowed_cidr)
+# app_node_port = 30080           # optional: the frontend's NodePort, used to print the app URLs

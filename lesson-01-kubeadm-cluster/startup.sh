@@ -6,6 +6,11 @@
 #   ./startup.sh                 # uses your login name as the student name
 #   ./startup.sh -n jdoe         # choose the name used in AWS resource names
 #   ./startup.sh -r us-east-2    # choose the AWS region
+#   ./startup.sh -o              # open NodePort apps (30000-32767) to everyone, e.g. the whole class
+#                                # (default: only your IP can open them)
+#
+# Apps published with a NodePort Service answer on EVERY node's public IP:
+#   http://<control-plane-or-worker-public-ip>:30080   (run ./app-urls.sh to list and test them)
 #
 # When you finish the lab, run ./destroy.sh so AWS stops charging you.
 set -euo pipefail
@@ -14,13 +19,15 @@ here="$(cd "$(dirname "$0")" && pwd)"
 student="$(echo "${USER:-student}" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9-' | cut -c1-20)"
 region="us-east-1"
 workers=2
+nodeport_cidr=""
 
-while getopts "n:r:w:h" opt; do
+while getopts "n:r:w:oh" opt; do
   case "$opt" in
     n) student="$OPTARG" ;;
     r) region="$OPTARG" ;;
     w) workers="$OPTARG" ;;
-    h) sed -n '2,12p' "$0"; exit 0 ;;
+    o) nodeport_cidr="0.0.0.0/0" ;;
+    h) sed -n '2,17p' "$0"; exit 0 ;;
     *) exit 1 ;;
   esac
 done
@@ -46,6 +53,7 @@ cat > terraform.tfvars <<VARS
 region       = "$region"
 student_name = "$student"
 allowed_cidr = "$my_ip/32"
+nodeport_cidr = "$nodeport_cidr"
 worker_count = $workers
 VARS
 
@@ -68,6 +76,11 @@ cat <<DONE
 
   SSH into the control plane:
     $(cd "$here/terraform" && terraform output -raw ssh_control_plane)
+
+  Your app (after Lesson 2 step 7), on every node through NodePort 30080:
+$(cd "$here/terraform" && terraform output -json app_urls | tr -d '[]"' | tr ',' '\n' | sed 's/^/    /')
+    Open to: $(cd "$here/terraform" && terraform output -raw nodeport_access)
+    Check them any time with:  ./app-urls.sh
 
   Cost: about US\$0.14 per hour while the 3 servers run.
   When you finish the lab, run:  ./destroy.sh

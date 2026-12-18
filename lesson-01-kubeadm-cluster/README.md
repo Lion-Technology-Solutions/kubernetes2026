@@ -53,6 +53,27 @@ kubectl get pods -A
 
 You should see three nodes in `Ready` state.
 
+## Opening apps on the nodes' IPs (NodePort)
+
+A **NodePort** Service opens the same port (30000–32767) on **every** node, so an app answers on the
+public IP of the control plane and of each worker. The firewall already allows these ports.
+
+| Who can open the app | Start the cluster with |
+|---|---|
+| Only you (default) | `./startup.sh -n yourname` |
+| Anyone, e.g. the whole class watching the demo | `./startup.sh -n yourname -o` |
+
+Running `./startup.sh` again with or without `-o` just updates the firewall. To list every node's URL
+and check that the app answers:
+
+```bash
+./app-urls.sh                      # LionTech Health frontend: namespace lthms, NodePort 30080
+./app-urls.sh -n dev -s web        # any other NodePort Service
+```
+
+Plain kubeadm has no AWS load balancer integration, so a `LoadBalancer` Service stays
+`EXTERNAL-IP <pending>` here: use NodePort on kubeadm, LoadBalancer on EKS (Lesson 11).
+
 ## Stop paying: destroy the cluster
 
 ```bash
@@ -102,12 +123,13 @@ ansible-playbook site.yml                      # builds the cluster
 lesson-01-kubeadm-cluster/
 ├── startup.sh            # one command: Terraform + Ansible + kubeconfig
 ├── destroy.sh            # one command: delete everything
+├── app-urls.sh           # every node's public URL for a NodePort app, and whether it answers
 ├── terraform/
 │   ├── versions.tf       # Terraform and provider versions
-│   ├── variables.tf      # region, name, your IP, sizes, worker count
+│   ├── variables.tf      # region, name, your IP, who can open NodePorts, sizes, worker count
 │   ├── main.tf           # VPC, subnet, security group, SSH key, EC2 nodes, inventory file
 │   ├── inventory.tftpl   # template for the static Ansible inventory
-│   └── outputs.tf        # IPs, SSH command, next step
+│   └── outputs.tf        # IPs, app URLs, SSH command, next step
 └── ansible/
     ├── ansible.cfg
     ├── site.yml          # the playbook you run

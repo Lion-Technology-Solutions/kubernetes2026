@@ -16,12 +16,34 @@ variable "student_name" {
 }
 
 variable "allowed_cidr" {
-  description = "Your public IP in CIDR form (for example 203.0.113.10/32). Only this address can reach SSH, the API server and NodePorts. scripts/up.sh fills it in for you."
+  description = "Your public IP in CIDR form (for example 203.0.113.10/32). Only this address can reach SSH and the API server (and NodePorts, unless nodeport_cidr is set). startup.sh fills it in for you."
   type        = string
 
   validation {
     condition     = can(cidrhost(var.allowed_cidr, 0))
     error_message = "allowed_cidr must be a valid CIDR such as 203.0.113.10/32."
+  }
+}
+
+variable "nodeport_cidr" {
+  description = "Who may open apps published with NodePort Services (TCP 30000-32767) on the nodes' public IPs. Empty means the same as allowed_cidr (only you). Use 0.0.0.0/0 to let anyone, for example the whole class, open the app. startup.sh -o sets this."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.nodeport_cidr == "" || can(cidrhost(var.nodeport_cidr, 0))
+    error_message = "nodeport_cidr must be empty or a valid CIDR such as 0.0.0.0/0 or 203.0.113.0/24."
+  }
+}
+
+variable "app_node_port" {
+  description = "NodePort of the LionTech Health frontend Service (lesson-02 templates/20-services.yaml). Used to print the app's addresses."
+  type        = number
+  default     = 30080
+
+  validation {
+    condition     = var.app_node_port >= 30000 && var.app_node_port <= 32767
+    error_message = "A NodePort must be between 30000 and 32767."
   }
 }
 
