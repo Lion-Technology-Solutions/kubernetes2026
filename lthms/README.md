@@ -71,4 +71,20 @@ Switch the manifests between registries at any time:
 ./render-manifests.sh ecr && ./ecr-pull-secret.sh     # ECR is private: give the cluster a pull secret
 ```
 
+## Start again from zero
+
+Something went wrong with your images, or you want a clean run before class? Delete them and rebuild:
+
+```bash
+./fresh-start.sh -u <dockerhub-user>          # Docker Hub repositories + local images, cache and generated manifests
+./fresh-start.sh -u <dockerhub-user> --ecr    # ...and the Amazon ECR repositories too
+./fresh-start.sh --local-only                 # only this computer
+./build-push.sh -u <dockerhub-user>           # then build and push again
+```
+
+Docker Hub deletion needs an access token with **Read, Write, Delete** permission
+(hub.docker.com → Account settings → Personal access tokens). Paste it when asked, or set
+`DOCKERHUB_TOKEN`; it is never saved. Pods already running keep working, but new Pods cannot pull
+the images until you run `./build-push.sh` again.
+
 When the course is over: `./cleanup-registries.sh` deletes the ECR repositories.
