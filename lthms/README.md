@@ -43,8 +43,18 @@ The version is the image tag: `build-push.sh -t <tag>` bakes it in as `APP_VERSI
 
 | Version | What you see |
 |---|---|
-| `1.0.0` | navy theme, a navy **v1.0.0** badge at the top right |
-| `2.0.0` (any 2.x) | **green** theme, a green **v2.0.0** badge and a "New in LTHMS 2.0" banner |
+| Service | `1.0.0` | `2.0.0` (any 2.x) adds |
+|---|---|---|
+| frontend | navy theme, navy **v1.0.0** badge | **green** theme and badge, a "New in LTHMS 2.0" banner, a *What's new* column on System, and shows the fields below |
+| patient-service | patient records | `age` on every patient |
+| doctor-service | doctors and departments | `coverage` (% of a department's doctors available) |
+| appointment-service | appointments | `duration_minutes` and `ends_at` |
+| billing-service | invoices | `tax` (13% HST) and `total` |
+| pharmacy-service | medicines and prescriptions | `reorder_quantity` on low-stock medicines |
+
+Version 2 only **adds** fields: no database change and nothing removed. That is what lets v1 and v2 Pods
+answer side by side during a rolling update. A v1 frontend simply ignores the new fields; a v2 frontend shows
+them only when the service that answered is v2. The switch is one line in `common/lthms.py`: `V2 = MAJOR >= 2`.
 
 Build both before Lesson 3: `./build-push.sh -u <user> -t 1.0.0` then `./build-push.sh -u <user> -t 2.0.0`.
 

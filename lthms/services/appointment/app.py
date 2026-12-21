@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 from flask import abort, jsonify, request
 
-from common.lthms import ServiceUnavailable, body, call, create_app, now
+from common.lthms import V2, ServiceUnavailable, body, call, create_app, now
 from common.seed import APPOINTMENTS, DOCTORS, doctor_name, patient_name
 
 STATUSES = ('scheduled', 'checked-in', 'completed', 'cancelled')
@@ -32,11 +32,26 @@ def seed(db):
 app, db = create_app('appointment-service', schema, seed)
 
 
+VISIT_MINUTES = 30
+
+
+def shape(row):
+    """v2 adds the visit length and when it ends. v1 returns the row as it is."""
+    if not V2:
+        return row
+    try:
+        ends = datetime.fromisoformat(row['scheduled_at']) + timedelta(minutes=VISIT_MINUTES)
+        ends_at = ends.isoformat(timespec='minutes')
+    except (TypeError, ValueError):
+        ends_at = None
+    return dict(row, duration_minutes=VISIT_MINUTES, ends_at=ends_at)
+
+
 def find(appointment_id):
     row = db.one('SELECT * FROM appointments WHERE id = ?', (appointment_id,))
     if not row:
         abort(404)
-    return row
+    return shape(row)
 
 
 @app.get('/api/appointments')
@@ -50,7 +65,7 @@ def list_appointments():
     if patient:
         sql += ' AND patient_id = ?'
         args.append(patient)
-    return jsonify(db.all(sql + ' ORDER BY scheduled_at DESC', tuple(args)))
+    return jsonify([shape(r) for r in db.all(sql + ' ORDER BY scheduled_at DESC', tuple(args))])
 
 
 @app.get('/api/appointments/<int:appointment_id>')

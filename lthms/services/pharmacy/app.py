@@ -1,7 +1,7 @@
 """pharmacy-service: medicine stock and prescriptions (prescribe, dispense, low-stock alerts)."""
 from flask import abort, jsonify, request
 
-from common.lthms import ServiceUnavailable, body, call, create_app, now
+from common.lthms import V2, ServiceUnavailable, body, call, create_app, now
 from common.seed import MEDICINES, PRESCRIPTIONS, patient_name
 
 
@@ -35,7 +35,10 @@ app, db = create_app('pharmacy-service', schema, seed)
 
 
 def medicine(row):
-    return dict(row, unit_price=round(row['unit_price_cents'] / 100, 2), low_stock=row['stock'] <= row['reorder_level'])
+    item = dict(row, unit_price=round(row['unit_price_cents'] / 100, 2), low_stock=row['stock'] <= row['reorder_level'])
+    if V2:  # v2: how many to order to get back to twice the reorder level
+        item['reorder_quantity'] = max(row['reorder_level'] * 2 - row['stock'], 0) if item['low_stock'] else 0
+    return item
 
 
 @app.get('/api/medicines')

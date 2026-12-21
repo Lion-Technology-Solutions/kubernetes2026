@@ -1,9 +1,10 @@
 """patient-service: patient records (registration, search, update, discharge)."""
 import random
+from datetime import date
 
 from flask import abort, jsonify, request
 
-from common.lthms import body, create_app, now
+from common.lthms import V2, body, create_app, now
 from common.seed import PATIENTS
 
 FIELDS = ('first_name', 'last_name', 'date_of_birth', 'gender', 'phone', 'email', 'blood_type', 'allergies')
@@ -27,11 +28,25 @@ def seed(db):
 app, db = create_app('patient-service', schema, seed)
 
 
+def age(date_of_birth):
+    try:
+        born = date.fromisoformat(date_of_birth)
+    except (TypeError, ValueError):
+        return None
+    today = date.today()
+    return today.year - born.year - ((today.month, today.day) < (born.month, born.day))
+
+
+def shape(patient):
+    """v2 adds the patient's age. v1 returns the row as it is."""
+    return dict(patient, age=age(patient['date_of_birth'])) if V2 else patient
+
+
 def find(patient_id):
     patient = db.one('SELECT * FROM patients WHERE id = ?', (patient_id,))
     if not patient:
         abort(404)
-    return patient
+    return shape(patient)
 
 
 @app.get('/api/patients')
@@ -43,7 +58,7 @@ def list_patients():
                       'OR LOWER(mrn) LIKE ? ORDER BY id DESC', (like, like, like))
     else:
         rows = db.all('SELECT * FROM patients ORDER BY id DESC')
-    return jsonify(rows)
+    return jsonify([shape(r) for r in rows])
 
 
 @app.get('/api/patients/<int:patient_id>')

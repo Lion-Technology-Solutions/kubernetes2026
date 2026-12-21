@@ -8,6 +8,10 @@ const when = iso => iso ? new Date(iso).toLocaleString(undefined, { dateStyle: '
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const pill = text => `<span class="pill ${esc(text)}">${esc(text)}</span>`;
+const clock = iso => iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+// Lesson 3: version 2 of the frontend shows the new fields the v2 services send. A v1 frontend ignores them.
+let V2UI = false;
+const has = (rows, field) => V2UI && rows.some(row => row[field] !== undefined && row[field] !== null);
 
 async function api(path, options = {}) {
   const response = await fetch('/api/' + path, {
@@ -72,16 +76,19 @@ const views = {
     try {
       const q = $('#patient-search').value.trim();
       const rows = await api('patients' + (q ? `?q=${encodeURIComponent(q)}` : ''));
-      table('#patients', [['MRN', p => esc(p.mrn), 'mono'], ['Name', p => esc(`${p.first_name} ${p.last_name}`)],
+      const columns = [['MRN', p => esc(p.mrn), 'mono'], ['Name', p => esc(`${p.first_name} ${p.last_name}`)],
         ['Date of birth', p => esc(p.date_of_birth)], ['Gender', p => esc(p.gender)], ['Blood', p => esc(p.blood_type)],
-        ['Allergies', p => esc(p.allergies || '—')], ['Phone', p => esc(p.phone)]], rows, 'No patients match.');
+        ['Allergies', p => esc(p.allergies || '—')], ['Phone', p => esc(p.phone)]];
+      if (has(rows, 'age')) columns.splice(3, 0, ['Age', p => esc(p.age ?? '—')]);   // v2
+      table('#patients', columns, rows, 'No patients match.');
     } catch (error) { failed('#patients', error); }
   },
 
   async doctors() {
     try {
       const departments = await api('departments');
-      $('#departments').innerHTML = departments.map(d => card(d.department, `${d.available}/${d.doctors}`, 'available')).join('');
+      $('#departments').innerHTML = departments.map(d => card(d.department, `${d.available}/${d.doctors}`,
+        has([d], 'coverage') ? `available · ${d.coverage}% coverage` : 'available')).join('');   // v2 adds coverage
       const rows = await api('doctors');
       table('#doctors', [['Doctor', d => esc(d.name)], ['Specialty', d => esc(d.specialty)], ['Department', d => esc(d.department)],
         ['Phone', d => esc(d.phone)], ['Available', d => pill(d.available ? 'up' : 'down').replace('>up<', '>yes<').replace('>down<', '>no<')],
@@ -94,7 +101,7 @@ const views = {
       const status = $('#appointment-filter').value;
       const rows = await api('appointments' + (status ? `?status=${status}` : ''));
       const next = { scheduled: 'checked-in', 'checked-in': 'completed' };
-      table('#appointments', [['When', a => esc(when(a.scheduled_at))], ['Patient', a => esc(a.patient_name)],
+      table('#appointments', [['When', a => esc(when(a.scheduled_at)) + (has([a], 'ends_at') ? ` – ${esc(clock(a.ends_at))}` : '')], ['Patient', a => esc(a.patient_name)],
         ['Doctor', a => esc(a.doctor_name)], ['Department', a => esc(a.department)], ['Reason', a => esc(a.reason)],
         ['Status', a => pill(a.status)],
         ['', a => next[a.status] ? `<button class="small" data-appointment="${a.id}" data-status="${next[a.status]}">${next[a.status] === 'checked-in' ? 'Check in' : 'Complete'}</button>` : '']], rows);
@@ -107,7 +114,9 @@ const views = {
       $('#billing-summary').innerHTML = card('Invoices', s.invoices) + card('Billed', money(s.billed)) + card('Paid', money(s.paid)) + card('Outstanding', money(s.outstanding));
       const rows = await api('invoices');
       table('#invoices', [['#', i => i.id], ['Patient', i => esc(i.patient_name)], ['Description', i => esc(i.description)],
-        ['Amount', i => money(i.amount)], ['Status', i => pill(i.status)],
+        ['Amount', i => money(i.amount)],
+        ...(has(rows, 'total') ? [['Tax (13%)', i => money(i.tax)], ['Total due', i => `<strong>${money(i.total)}</strong>`]] : []),   // v2
+        ['Status', i => pill(i.status)],
         ['', i => i.status === 'unpaid' ? `<button class="small" data-pay="${i.id}">Record payment</button>` : esc(when(i.paid_at))]], rows);
     } catch (error) { failed('#invoices', error); $('#billing-summary').innerHTML = ''; }
   },
@@ -118,7 +127,7 @@ const views = {
         ['Qty', p => p.quantity], ['Status', p => pill(p.status)],
         ['', p => p.status === 'pending' ? `<button class="small" data-dispense="${p.id}">Dispense</button>` : '']], await api('prescriptions'));
       table('#medicines', [['Medicine', m => esc(`${m.name} ${m.strength}`)], ['Form', m => esc(m.form)],
-        ['Stock', m => `${m.stock}${m.low_stock ? ' ' + pill('low') : ''}`], ['Price', m => money(m.unit_price)],
+        ['Stock', m => `${m.stock}${m.low_stock ? ' ' + pill('low') : ''}${V2UI && m.reorder_quantity ? ` · order ${m.reorder_quantity}` : ''}`], ['Price', m => money(m.unit_price)],
         ['', m => `<button class="small" data-restock="${m.id}">+100</button>`]], await api('medicines'));
     } catch (error) { failed('#prescriptions', error); $('#medicines').innerHTML = ''; }
   },
@@ -129,7 +138,8 @@ const views = {
       table('#system', [['Service', s => `<strong>${esc(s.service)}</strong>`], ['Status', s => pill(s.status)],
         ['Pod', s => esc(s.pod || '—'), 'mono'], ['Pod IP', s => esc(s.pod_ip || '—'), 'mono'], ['Node', s => esc(s.node || '—'), 'mono'],
         ['Namespace', s => esc(s.namespace || '—'), 'mono'], ['Version', s => esc(s.version || '—')], ['Database', s => esc(s.database || '—')],
-        ['Reached at', s => esc(s.url), 'mono'], ['ms', s => s.ms]], rows);
+        ['Reached at', s => esc(s.url), 'mono'], ['ms', s => s.ms],
+        ...(V2UI ? [["What's new", s => (s.release_notes || []).length ? s.release_notes.map(esc).join('<br>') : (s.version ? '—' : '')]] : [])], rows);
     } catch (error) { failed('#system', error); }
   },
 };
@@ -217,6 +227,8 @@ fetch('/config.json').then(r => r.json()).then(config => {
   $('#version').textContent = `v${config.version}`;
   const major = parseInt(String(config.version).split('.')[0], 10) || 1;
   document.body.classList.toggle('v2', major >= 2);
+  V2UI = major >= 2;
+  if (V2UI) views[current]();   // redraw the open page with the v2 columns
   const banner = config.banner || (major >= 2 ? `New in LTHMS ${config.version}: a fresh look and a live version badge. Served by ${config.pod}.` : '');
   if (banner) { $('#banner').textContent = banner; $('#banner').hidden = false; }
 }).catch(() => {});

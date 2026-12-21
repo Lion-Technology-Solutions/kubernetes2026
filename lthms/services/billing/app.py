@@ -1,7 +1,7 @@
 """billing-service: invoices for appointments and payments."""
 from flask import abort, jsonify, request
 
-from common.lthms import ServiceUnavailable, body, call, create_app, now
+from common.lthms import V2, ServiceUnavailable, body, call, create_app, now
 from common.seed import APPOINTMENTS, INVOICES, patient_name
 
 
@@ -26,8 +26,15 @@ def seed(db):
 app, db = create_app('billing-service', schema, seed)
 
 
+TAX_RATE = 0.13   # v2: Ontario HST
+
+
 def shape(row):
-    return dict(row, amount=round(row['amount_cents'] / 100, 2))
+    invoice = dict(row, amount=round(row['amount_cents'] / 100, 2))
+    if V2:  # v2 adds the tax and the total due; the stored amount does not change
+        invoice['tax'] = round(row['amount_cents'] * TAX_RATE / 100, 2)
+        invoice['total'] = round(invoice['amount'] + invoice['tax'], 2)
+    return invoice
 
 
 def find(invoice_id):

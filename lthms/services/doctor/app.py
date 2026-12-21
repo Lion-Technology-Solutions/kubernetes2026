@@ -1,7 +1,7 @@
 """doctor-service: doctors, specialties, departments and availability."""
 from flask import abort, jsonify, request
 
-from common.lthms import body, create_app, now
+from common.lthms import V2, body, create_app, now
 from common.seed import DOCTORS
 
 
@@ -73,4 +73,8 @@ def set_availability(doctor_id):
 def departments():
     rows = db.all('SELECT department, COUNT(*) AS doctors, SUM(available) AS available FROM doctors '
                   'GROUP BY department ORDER BY department')
-    return jsonify([dict(r, available=int(r['available'] or 0)) for r in rows])
+    result = [dict(r, available=int(r['available'] or 0)) for r in rows]
+    if V2:  # v2: share of each department's doctors who are available now
+        for r in result:
+            r['coverage'] = round(100 * r['available'] / r['doctors']) if r['doctors'] else 0
+    return jsonify(result)

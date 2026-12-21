@@ -14,6 +14,21 @@ Deployment ──owns──► ReplicaSet (v1) ──owns──► Pod  Pod  Pod
 
 You can see which version answered: **v1.0.0** is navy, **v2.0.0** is green with a "New in LTHMS 2.0" banner.
 
+## What version 2 changes
+
+Every service has new code in 2.0.0 (see `../lthms/README.md`, *Versions*):
+
+| Page | v2 adds | Needs v2 of |
+|---|---|---|
+| Patients | **Age** column | frontend + patient-service |
+| Doctors | **% coverage** on each department | frontend + doctor-service |
+| Appointments | the visit's **end time** | frontend + appointment-service |
+| Billing | **Tax (13%)** and **Total due** columns | frontend + billing-service |
+| Pharmacy | **order N** next to low-stock medicines | frontend + pharmacy-service |
+| System | **What's new** column with each service's release notes | frontend |
+
+v2 only adds fields, so old and new Pods can run together. That is the rule that makes rolling updates safe.
+
 ## The files
 
 | File | What it does |
@@ -150,7 +165,8 @@ kubectl rollout status deployment/frontend
 ```
 
 Watch terminal 2: **v1.0.0** and **v2.0.0** answer side by side, then only **v2.0.0**, and never "no answer".
-Refresh the browser: the app turns **green**. Then:
+Refresh the browser: the app turns **green** and **System** has a *What's new* column. Patients has no Age column
+yet: the patient-service is still v1. Then:
 
 ```bash
 kubectl get rs -l app=frontend               # old ReplicaSet scaled to 0, kept for rollback
@@ -166,6 +182,9 @@ kubectl annotate deployment patient kubernetes.io/change-cause="v2.0.0: kubectl 
 kubectl rollout status deployment/patient
 ./watch-versions.sh -a                       # every service's version. Ctrl+C
 ```
+
+Open **Patients**: the **Age** column appears, because the frontend and the patient-service are now both v2.
+Release the other backends the same way and watch each page gain its new column.
 
 ### 7 · A bad release and a rollback
 
@@ -207,6 +226,7 @@ kubectl apply -f manifests/strategies/31-recreate-billing-v2.yaml
 
 Both billing Pods stop **first** (`billing:down` in terminal 2, and the Billing page says
 *billing-service is unavailable*), then the two v2 Pods start. Short downtime, but never two versions at once.
+Open **Billing** again: the **Tax (13%)** and **Total due** columns are there.
 
 ### 9 · Strategy 3 · Blue/green (port 30081)
 

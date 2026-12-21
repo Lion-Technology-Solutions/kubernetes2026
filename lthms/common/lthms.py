@@ -24,6 +24,24 @@ from datetime import datetime, timezone
 from flask import Flask, g, jsonify, request
 
 VERSION = os.environ.get('APP_VERSION', '1.0.0')
+# Lesson 3: one codebase, two releases. The image tag decides which features are on:
+#   ./build-push.sh -t 1.0.0  → version 1        ./build-push.sh -t 2.0.0  → version 2
+# Version 2 only ADDS fields to the API, so v1 and v2 Pods can serve side by side during a rolling update.
+MAJOR = int(VERSION.split('.')[0]) if VERSION.split('.')[0].isdigit() else 1
+V2 = MAJOR >= 2
+RELEASE_NOTES = {
+    'frontend': ['Green theme, version badge and banner; shows the v2 fields'],
+    'patient-service': ['Patients now include their age'],
+    'doctor-service': ['Departments show their staff coverage (%)'],
+    'appointment-service': ['Appointments show their end time (30-minute visits)'],
+    'billing-service': ['Invoices show 13% tax (HST) and the total due'],
+    'pharmacy-service': ['Low-stock medicines suggest a reorder quantity'],
+}
+
+
+def release_notes(service):
+    """What this version adds, shown on /info and on the System page."""
+    return RELEASE_NOTES.get(service, []) if V2 else []
 STARTED = time.time()
 
 logging.basicConfig(stream=sys.stdout, level=logging.INFO, format='%(message)s')
@@ -185,7 +203,7 @@ def create_app(service, schema, seed=None):
             service=service, version=VERSION, pod=socket.gethostname(),
             pod_ip=os.environ.get('POD_IP') or _local_ip(), node=os.environ.get('NODE_NAME', 'unknown'),
             namespace=os.environ.get('POD_NAMESPACE', 'unknown'), database=db.kind,
-            uptime_seconds=int(time.time() - STARTED))
+            uptime_seconds=int(time.time() - STARTED), release_notes=release_notes(service))
 
     @app.errorhandler(ServiceUnavailable)
     def unavailable(exc):
