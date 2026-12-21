@@ -1,0 +1,330 @@
+# Lesson 4 · the hospital app on EKS: the 6 services as Deployments (version 2.0.0, 2 replicas each).
+# Same Deployments as Lesson 3. Only the cluster changed: EKS on AWS instead of kubeadm.
+# apply: kubectl apply -f manifests/10-lthms.yaml   (deploy.sh does it for you)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: lthms
+  labels:
+    app: frontend
+    tier: web
+    app.kubernetes.io/part-of: lthms
+  annotations:
+    kubernetes.io/change-cause: "v2.0.0 on EKS"     # shown by: kubectl rollout history deployment/frontend
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5     # old ReplicaSets kept for rollback
+  minReadySeconds: 5          # a new Pod must stay ready 5 s before it counts (slows the update so you can watch)
+  selector:
+    matchLabels:              # which Pods this Deployment owns. Cannot be changed later.
+      app: frontend
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1             # at most 1 extra Pod above "replicas" during the update
+      maxUnavailable: 0       # never go below "replicas" ready Pods: no downtime
+  template:                   # the Pod to create (same as Lesson 2, without the name)
+    metadata:
+      labels:
+        app: frontend
+        tier: web
+        app.kubernetes.io/part-of: lthms
+    spec:
+      containers:
+        - name: frontend
+          image: __REGISTRY__/lthms-frontend:2.0.0
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          readinessProbe:     # only send traffic once /readyz answers (full details in Lesson 8)
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: patient
+  namespace: lthms
+  labels:
+    app: patient
+    tier: backend
+    app.kubernetes.io/part-of: lthms
+  annotations:
+    kubernetes.io/change-cause: "v2.0.0 on EKS"     # shown by: kubectl rollout history deployment/patient
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5     # old ReplicaSets kept for rollback
+  minReadySeconds: 5          # a new Pod must stay ready 5 s before it counts (slows the update so you can watch)
+  selector:
+    matchLabels:              # which Pods this Deployment owns. Cannot be changed later.
+      app: patient
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1             # at most 1 extra Pod above "replicas" during the update
+      maxUnavailable: 0       # never go below "replicas" ready Pods: no downtime
+  template:                   # the Pod to create (same as Lesson 2, without the name)
+    metadata:
+      labels:
+        app: patient
+        tier: backend
+        app.kubernetes.io/part-of: lthms
+    spec:
+      containers:
+        - name: patient
+          image: __REGISTRY__/lthms-patient-service:2.0.0
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          readinessProbe:     # only send traffic once /readyz answers (full details in Lesson 8)
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: doctor
+  namespace: lthms
+  labels:
+    app: doctor
+    tier: backend
+    app.kubernetes.io/part-of: lthms
+  annotations:
+    kubernetes.io/change-cause: "v2.0.0 on EKS"     # shown by: kubectl rollout history deployment/doctor
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5     # old ReplicaSets kept for rollback
+  minReadySeconds: 5          # a new Pod must stay ready 5 s before it counts (slows the update so you can watch)
+  selector:
+    matchLabels:              # which Pods this Deployment owns. Cannot be changed later.
+      app: doctor
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1             # at most 1 extra Pod above "replicas" during the update
+      maxUnavailable: 0       # never go below "replicas" ready Pods: no downtime
+  template:                   # the Pod to create (same as Lesson 2, without the name)
+    metadata:
+      labels:
+        app: doctor
+        tier: backend
+        app.kubernetes.io/part-of: lthms
+    spec:
+      containers:
+        - name: doctor
+          image: __REGISTRY__/lthms-doctor-service:2.0.0
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          readinessProbe:     # only send traffic once /readyz answers (full details in Lesson 8)
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: appointment
+  namespace: lthms
+  labels:
+    app: appointment
+    tier: backend
+    app.kubernetes.io/part-of: lthms
+  annotations:
+    kubernetes.io/change-cause: "v2.0.0 on EKS"     # shown by: kubectl rollout history deployment/appointment
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5     # old ReplicaSets kept for rollback
+  minReadySeconds: 5          # a new Pod must stay ready 5 s before it counts (slows the update so you can watch)
+  selector:
+    matchLabels:              # which Pods this Deployment owns. Cannot be changed later.
+      app: appointment
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1             # at most 1 extra Pod above "replicas" during the update
+      maxUnavailable: 0       # never go below "replicas" ready Pods: no downtime
+  template:                   # the Pod to create (same as Lesson 2, without the name)
+    metadata:
+      labels:
+        app: appointment
+        tier: backend
+        app.kubernetes.io/part-of: lthms
+    spec:
+      containers:
+        - name: appointment
+          image: __REGISTRY__/lthms-appointment-service:2.0.0
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          readinessProbe:     # only send traffic once /readyz answers (full details in Lesson 8)
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 3
+---
+# billing uses the Recreate strategy: all old Pods stop before new ones start.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: billing
+  namespace: lthms
+  labels:
+    app: billing
+    tier: backend
+    app.kubernetes.io/part-of: lthms
+  annotations:
+    kubernetes.io/change-cause: "v2.0.0 on EKS"     # shown by: kubectl rollout history deployment/billing
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5     # old ReplicaSets kept for rollback
+  minReadySeconds: 5          # a new Pod must stay ready 5 s before it counts (slows the update so you can watch)
+  selector:
+    matchLabels:              # which Pods this Deployment owns. Cannot be changed later.
+      app: billing
+  strategy:
+    type: Recreate            # stop ALL old Pods first, then start the new ones: short downtime
+  template:                   # the Pod to create (same as Lesson 2, without the name)
+    metadata:
+      labels:
+        app: billing
+        tier: backend
+        app.kubernetes.io/part-of: lthms
+    spec:
+      containers:
+        - name: billing
+          image: __REGISTRY__/lthms-billing-service:2.0.0
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          readinessProbe:     # only send traffic once /readyz answers (full details in Lesson 8)
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pharmacy
+  namespace: lthms
+  labels:
+    app: pharmacy
+    tier: backend
+    app.kubernetes.io/part-of: lthms
+  annotations:
+    kubernetes.io/change-cause: "v2.0.0 on EKS"     # shown by: kubectl rollout history deployment/pharmacy
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5     # old ReplicaSets kept for rollback
+  minReadySeconds: 5          # a new Pod must stay ready 5 s before it counts (slows the update so you can watch)
+  selector:
+    matchLabels:              # which Pods this Deployment owns. Cannot be changed later.
+      app: pharmacy
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1             # at most 1 extra Pod above "replicas" during the update
+      maxUnavailable: 0       # never go below "replicas" ready Pods: no downtime
+  template:                   # the Pod to create (same as Lesson 2, without the name)
+    metadata:
+      labels:
+        app: pharmacy
+        tier: backend
+        app.kubernetes.io/part-of: lthms
+    spec:
+      containers:
+        - name: pharmacy
+          image: __REGISTRY__/lthms-pharmacy-service:2.0.0
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          readinessProbe:     # only send traffic once /readyz answers (full details in Lesson 8)
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 3

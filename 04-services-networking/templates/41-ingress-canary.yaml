@@ -1,0 +1,176 @@
+# Lesson 4 · canary release with an ALB: 90% of requests to blue (v1.0.0), 10% to green (v2.0.0).
+# Ties back to Lesson 3: the ALB splits traffic between 2 target groups by weight.
+# Change the weights below (they must add up to 100) and apply again to move more users to green.
+# apply:  kubectl apply -f manifests/41-ingress-canary.yaml
+# test:   for i in $(seq 20); do curl -s http://<alb-dns>/info | grep -o '"version": "[^"]*"'; done | sort | uniq -c
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lthms-web-blue
+  namespace: lthms
+  labels:
+    app: lthms-web
+    tier: web
+    track: blue
+    app.kubernetes.io/part-of: lthms
+  annotations:
+    kubernetes.io/change-cause: "blue: v1.0.0"     # shown by: kubectl rollout history deployment/lthms-web-blue
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5     # old ReplicaSets kept for rollback
+  minReadySeconds: 5          # a new Pod must stay ready 5 s before it counts (slows the update so you can watch)
+  selector:
+    matchLabels:              # which Pods this Deployment owns. Cannot be changed later.
+      app: lthms-web
+      track: blue
+  strategy:
+    type: RollingUpdate       # each colour is updated on its own; the Service switch is the release
+  template:                   # the Pod to create (same as Lesson 2, without the name)
+    metadata:
+      labels:
+        app: lthms-web
+        tier: web
+        track: blue
+        app.kubernetes.io/part-of: lthms
+    spec:
+      containers:
+        - name: frontend
+          image: __REGISTRY__/lthms-frontend:1.0.0
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          readinessProbe:     # only send traffic once /readyz answers (full details in Lesson 8)
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lthms-web-green
+  namespace: lthms
+  labels:
+    app: lthms-web
+    tier: web
+    track: green
+    app.kubernetes.io/part-of: lthms
+  annotations:
+    kubernetes.io/change-cause: "green: v2.0.0"     # shown by: kubectl rollout history deployment/lthms-web-green
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5     # old ReplicaSets kept for rollback
+  minReadySeconds: 5          # a new Pod must stay ready 5 s before it counts (slows the update so you can watch)
+  selector:
+    matchLabels:              # which Pods this Deployment owns. Cannot be changed later.
+      app: lthms-web
+      track: green
+  strategy:
+    type: RollingUpdate       # each colour is updated on its own; the Service switch is the release
+  template:                   # the Pod to create (same as Lesson 2, without the name)
+    metadata:
+      labels:
+        app: lthms-web
+        tier: web
+        track: green
+        app.kubernetes.io/part-of: lthms
+    spec:
+      containers:
+        - name: frontend
+          image: __REGISTRY__/lthms-frontend:2.0.0
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          readinessProbe:     # only send traffic once /readyz answers (full details in Lesson 8)
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lthms-web-blue
+  namespace: lthms
+  labels:
+    app: lthms-web
+    app.kubernetes.io/part-of: lthms
+spec:
+  selector:
+    app: lthms-web
+    track: blue
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lthms-web-green
+  namespace: lthms
+  labels:
+    app: lthms-web
+    app.kubernetes.io/part-of: lthms
+spec:
+  selector:
+    app: lthms-web
+    track: green
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: lthms-canary
+  namespace: lthms
+  labels:
+    app.kubernetes.io/part-of: lthms
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/healthcheck-path: /readyz
+    alb.ingress.kubernetes.io/actions.weighted: >
+      {"type":"forward","forwardConfig":{"targetGroups":[
+        {"serviceName":"lthms-web-blue","servicePort":"8080","weight":90},
+        {"serviceName":"lthms-web-green","servicePort":"8080","weight":10}]}}
+spec:
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: weighted        # the action above, not a real Service
+                port:
+                  name: use-annotation

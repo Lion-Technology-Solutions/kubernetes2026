@@ -15,6 +15,7 @@ Do this **before** class. It takes about 30–45 minutes. At the end, `./install
 | **Ansible** (ansible-core ≥ 2.15) | Installs Kubernetes on the servers | `ansible-playbook --version` |
 | **kubectl** v1.37 | Talks to your cluster | `kubectl version --client` |
 | **AWS CLI v2** | Gives Terraform your AWS credentials | `aws --version` |
+| **Helm** v3 or newer | Lesson 4: installs the AWS Load Balancer Controller on EKS | `helm version` |
 | **Docker Desktop** (or Docker Engine with buildx) | Builds the hospital app images from Lesson 2 | `docker buildx version` |
 | A free **Docker Hub** account and access token | Public image registry from Lesson 2 | hub.docker.com |
 

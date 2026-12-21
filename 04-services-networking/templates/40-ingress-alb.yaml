@@ -1,0 +1,41 @@
+# Lesson 4 · routing with an Ingress and an Application Load Balancer (ALB, layer 7).
+# One ALB, rules by URL path:
+#   /api/patients...  → patient-service   (straight to the patient Pods)
+#   everything else   → frontend
+# The controller creates one ALB, a listener on port 80, and one target group per Service.
+# target-type ip: the targets are the Pods' own IPs (the VPC CNI gives every Pod a VPC address).
+#
+# apply:  kubectl apply -f manifests/40-ingress-alb.yaml
+# watch:  kubectl get ingress lthms -w            (ADDRESS = the ALB's DNS name, 2-3 minutes)
+# test:   curl -sI http://<alb-dns>/api/patients | grep -i x-served-by     → a patient Pod
+#         curl -sI http://<alb-dns>/             | grep -i x-served-by     → a frontend Pod
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: lthms
+  namespace: lthms
+  labels:
+    app.kubernetes.io/part-of: lthms
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/healthcheck-path: /readyz
+spec:
+  ingressClassName: alb       # created by the AWS Load Balancer Controller's Helm chart
+  rules:
+    - http:
+        paths:
+          - path: /api/patients
+            pathType: Prefix
+            backend:
+              service:
+                name: patient-service
+                port:
+                  number: 8080
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 8080

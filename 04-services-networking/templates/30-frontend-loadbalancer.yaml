@@ -1,0 +1,35 @@
+# Lesson 4 · a Service of type LoadBalancer: Kubernetes asks AWS for a load balancer.
+#
+# What happens when you apply this file:
+#   1. The Service gets a NodePort (30000-32767) on EVERY node, like Lesson 2.
+#   2. The AWS Load Balancer Controller sees "type: LoadBalancer" and creates in AWS:
+#        a Network Load Balancer (NLB) in the public subnets, a listener on port 80,
+#        and a target group whose targets are your EC2 worker nodes on that NodePort.
+#   3. EXTERNAL-IP shows the NLB's DNS name (2-3 minutes). Open http://<that-name>
+#   Traffic: browser → NLB :80 → target group → EC2 node :NodePort → kube-proxy → a frontend Pod :8080
+#
+# apply:  kubectl apply -f manifests/30-frontend-loadbalancer.yaml
+# watch:  kubectl get svc frontend-public -w
+# delete: kubectl delete -f manifests/30-frontend-loadbalancer.yaml   (AWS deletes the NLB too)
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend-public
+  namespace: lthms
+  labels:
+    app: frontend
+    app.kubernetes.io/part-of: lthms
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: external              # use the AWS Load Balancer Controller
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing     # public, in the subnets tagged kubernetes.io/role/elb
+    service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: instance   # targets = EC2 nodes (try "ip": targets = Pods)
+    service.beta.kubernetes.io/aws-load-balancer-healthcheck-protocol: HTTP
+    service.beta.kubernetes.io/aws-load-balancer-healthcheck-path: /readyz
+spec:
+  type: LoadBalancer
+  selector:
+    app: frontend
+  ports:
+    - name: http
+      port: 80                # the NLB listens on 80
+      targetPort: http        # the frontend container's port 8080

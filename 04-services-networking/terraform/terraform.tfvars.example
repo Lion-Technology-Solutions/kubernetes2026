@@ -1,0 +1,5 @@
+# deploy.sh writes terraform.tfvars for you. Copy this only if you run Terraform by hand.
+region       = "us-east-1"
+student_name = "jdoe"
+allowed_cidr = "203.0.113.10/32" # your public IP: curl https://checkip.amazonaws.com
+node_count   = 2

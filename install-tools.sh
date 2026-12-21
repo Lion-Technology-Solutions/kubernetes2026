@@ -24,6 +24,7 @@ install_macos() {
   have ansible-playbook || brew install ansible
   have kubectl          || brew install kubectl
   have aws              || brew install awscli
+  have helm             || brew install helm
 }
 
 install_debian() {
@@ -72,6 +73,11 @@ install_debian() {
     sudo "$tmp/aws/install" --update
     rm -rf "$tmp"
   fi
+
+  if ! have helm; then
+    say "Helm (Lesson 4: installs the AWS Load Balancer Controller)"
+    curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+  fi
 }
 
 if [ "$CHECK_ONLY" -eq 0 ]; then
@@ -96,6 +102,7 @@ check terraform terraform version
 check ansible   ansible-playbook --version
 check kubectl   kubectl version --client
 check aws       aws --version
+check helm      helm version --short
 check docker    docker --version
 if have docker && ! docker info >/dev/null 2>&1; then echo "  NOTE docker is installed but not running: start Docker Desktop"; fi
 

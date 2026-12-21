@@ -1,0 +1,26 @@
+# Lesson 4 · compare: the same load balancer with "ip" targets.
+# The NLB's target group now lists Pod IPs (not EC2 nodes), and traffic skips the NodePort hop.
+# apply:  kubectl apply -f manifests/examples/50-loadbalancer-ip-targets.yaml
+# then compare both target groups: EC2 Console → Target Groups → Targets
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend-public-ip
+  namespace: lthms
+  labels:
+    app: frontend
+    app.kubernetes.io/part-of: lthms
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: external
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+    service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+    service.beta.kubernetes.io/aws-load-balancer-healthcheck-protocol: HTTP
+    service.beta.kubernetes.io/aws-load-balancer-healthcheck-path: /readyz
+spec:
+  type: LoadBalancer
+  selector:
+    app: frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
