@@ -36,6 +36,18 @@ Every service is Python (Flask + gunicorn) on port **8080** and has:
 
 Frontend settings (handy for ConfigMaps in Lesson 5): `HOSPITAL_NAME`, `ENVIRONMENT`, `BANNER_MESSAGE`.
 
+### Versions (Lesson 3)
+
+The version is the image tag: `build-push.sh -t <tag>` bakes it in as `APP_VERSION`. Every response carries an
+`X-App-Version` header, and `/info` returns it, so you can always tell which release answered.
+
+| Version | What you see |
+|---|---|
+| `1.0.0` | navy theme, a navy **v1.0.0** badge at the top right |
+| `2.0.0` (any 2.x) | **green** theme, a green **v2.0.0** badge and a "New in LTHMS 2.0" banner |
+
+Build both before Lesson 3: `./build-push.sh -u <user> -t 1.0.0` then `./build-push.sh -u <user> -t 2.0.0`.
+
 ## Run it on your laptop (Docker Compose)
 
 ```bash
@@ -51,7 +63,7 @@ cd lthms
 ./build-push.sh -u <your-dockerhub-user>               # Docker Hub + Amazon ECR
 ./build-push.sh -u <your-dockerhub-user> --no-ecr      # Docker Hub only
 ./build-push.sh --no-dockerhub                         # Amazon ECR only
-./build-push.sh -u <user> -t 1.1.0                     # a new version (Lesson 3 rolling updates)
+./build-push.sh -u <user> -t 2.0.0                     # version 2 (Lesson 3 rolling updates, blue/green)
 ```
 
 The script:

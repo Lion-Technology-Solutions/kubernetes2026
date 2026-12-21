@@ -1,0 +1,56 @@
+# Strategy 2 · Recreate: stop every old Pod, then start the new ones.
+# Use it when two versions must never run at the same time (for example a database schema change).
+# Price: a short outage. Open the Billing page while it runs: "billing-service is unavailable".
+# apply:  kubectl apply -f manifests/strategies/31-recreate-billing-v2.yaml
+# watch:  kubectl get pods -l app=billing -w
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: billing
+  namespace: lthms
+  labels:
+    app: billing
+    tier: backend
+    app.kubernetes.io/part-of: lthms
+  annotations:
+    kubernetes.io/change-cause: "v2.0.0: billing release"     # shown by: kubectl rollout history deployment/billing
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5     # old ReplicaSets kept for rollback
+  minReadySeconds: 5          # a new Pod must stay ready 5 s before it counts (slows the update so you can watch)
+  selector:
+    matchLabels:              # which Pods this Deployment owns. Cannot be changed later.
+      app: billing
+  strategy:
+    type: Recreate            # stop ALL old Pods first, then start the new ones: short downtime
+  template:                   # the Pod to create (same as Lesson 2, without the name)
+    metadata:
+      labels:
+        app: billing
+        tier: backend
+        app.kubernetes.io/part-of: lthms
+    spec:
+      containers:
+        - name: billing
+          image: __REGISTRY__/lthms-billing-service:2.0.0
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          readinessProbe:     # only send traffic once /readyz answers (full details in Lesson 8)
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 3

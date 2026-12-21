@@ -214,7 +214,11 @@ fetch('/config.json').then(r => r.json()).then(config => {
   document.title = `${config.hospital_name} · Health Management System`;
   $('#env').textContent = `${config.environment} · v${config.version}`;
   $('#served').textContent = `frontend Pod: ${config.pod}`;
-  if (config.banner) { $('#banner').textContent = config.banner; $('#banner').hidden = false; }
+  $('#version').textContent = `v${config.version}`;
+  const major = parseInt(String(config.version).split('.')[0], 10) || 1;
+  document.body.classList.toggle('v2', major >= 2);
+  const banner = config.banner || (major >= 2 ? `New in LTHMS ${config.version}: a fresh look and a live version badge. Served by ${config.pod}.` : '');
+  if (banner) { $('#banner').textContent = banner; $('#banner').hidden = false; }
 }).catch(() => {});
 const fromHash = () => (location.hash.slice(1) in views && location.hash.slice(1) !== 'searchTimer' ? location.hash.slice(1) : 'dashboard');
 window.addEventListener('hashchange', () => { if (fromHash() !== current) show(fromHash()); });

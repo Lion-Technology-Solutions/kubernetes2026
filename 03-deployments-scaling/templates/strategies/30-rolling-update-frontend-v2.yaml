@@ -1,0 +1,60 @@
+# Strategy 1 · RollingUpdate (the default): replace Pods a few at a time, the app stays up.
+# Same Deployment as 10-deployments-v1.yaml; only the image tag and change-cause differ.
+# With maxSurge 1 and maxUnavailable 0, Kubernetes adds 1 new Pod, waits until it is ready,
+# removes 1 old Pod, and repeats. Old and new versions answer side by side for a while.
+# apply:  kubectl apply -f manifests/strategies/30-rolling-update-frontend-v2.yaml
+# watch:  kubectl rollout status deployment/frontend   and   ./watch-versions.sh
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: lthms
+  labels:
+    app: frontend
+    tier: web
+    app.kubernetes.io/part-of: lthms
+  annotations:
+    kubernetes.io/change-cause: "v2.0.0: green theme and version badge"     # shown by: kubectl rollout history deployment/frontend
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5     # old ReplicaSets kept for rollback
+  minReadySeconds: 5          # a new Pod must stay ready 5 s before it counts (slows the update so you can watch)
+  selector:
+    matchLabels:              # which Pods this Deployment owns. Cannot be changed later.
+      app: frontend
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1             # at most 1 extra Pod above "replicas" during the update
+      maxUnavailable: 0       # never go below "replicas" ready Pods: no downtime
+  template:                   # the Pod to create (same as Lesson 2, without the name)
+    metadata:
+      labels:
+        app: frontend
+        tier: web
+        app.kubernetes.io/part-of: lthms
+    spec:
+      containers:
+        - name: frontend
+          image: __REGISTRY__/lthms-frontend:2.0.0
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          readinessProbe:     # only send traffic once /readyz answers (full details in Lesson 8)
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 3

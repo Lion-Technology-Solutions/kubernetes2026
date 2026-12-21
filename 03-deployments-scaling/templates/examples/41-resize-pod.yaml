@@ -1,0 +1,28 @@
+# New in recent Kubernetes: in-place Pod resize (stable since v1.35).
+# Change a running container's CPU and memory WITHOUT restarting it.
+# Scaling OUT = more Pods (replicas). Resizing UP = a bigger Pod. This file shows the second one.
+# apply:  kubectl apply -f manifests/examples/41-resize-pod.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: resize-demo
+  namespace: lthms
+  labels:
+    app: resize-demo
+    app.kubernetes.io/part-of: lthms
+spec:
+  containers:
+    - name: app
+      image: __REGISTRY__/lthms-patient-service:1.0.0
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 200m
+          memory: 256Mi
+      resizePolicy:               # what happens when you resize each resource
+        - resourceName: cpu
+          restartPolicy: NotRequired
+        - resourceName: memory
+          restartPolicy: NotRequired

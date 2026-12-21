@@ -1,0 +1,23 @@
+# Blue/green: the release. Same Service, one word changed: track blue → green.
+# Every request now goes to green (v2.0.0) at once. Blue keeps running, ready for a rollback.
+# apply:   kubectl apply -f manifests/strategies/33-blue-green-switch-to-green.yaml
+# or:      kubectl patch service lthms-web -p '{"spec":{"selector":{"track":"green"}}}'
+# back:    kubectl patch service lthms-web -p '{"spec":{"selector":{"track":"blue"}}}'
+apiVersion: v1
+kind: Service
+metadata:
+  name: lthms-web
+  namespace: lthms
+  labels:
+    app: lthms-web
+    app.kubernetes.io/part-of: lthms
+spec:
+  type: NodePort
+  selector:
+    app: lthms-web
+    track: green              # ← live traffic now goes to GREEN
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      nodePort: 30081

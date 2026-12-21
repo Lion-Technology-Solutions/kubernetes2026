@@ -1,0 +1,157 @@
+# Strategy 3 · Blue/green: run the old (blue) and new (green) versions side by side at full size,
+# test green privately, then move ALL traffic at once by changing the Service selector.
+# Rolling back is just as instant: point the selector back to blue.
+# Kubernetes has no "blueGreen" strategy type: you build it from 2 Deployments and 1 Service.
+#
+# This uses its own Service, lthms-web on port 30081, so it does not disturb the frontend on 30080.
+# apply:   kubectl apply -f manifests/strategies/32-blue-green.yaml        (Service → blue)
+# switch:  kubectl apply -f manifests/strategies/33-blue-green-switch-to-green.yaml
+# back:    kubectl apply -f manifests/strategies/32-blue-green.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lthms-web-blue
+  namespace: lthms
+  labels:
+    app: lthms-web
+    tier: web
+    track: blue
+    app.kubernetes.io/part-of: lthms
+  annotations:
+    kubernetes.io/change-cause: "blue: v1.0.0"     # shown by: kubectl rollout history deployment/lthms-web-blue
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5     # old ReplicaSets kept for rollback
+  minReadySeconds: 5          # a new Pod must stay ready 5 s before it counts (slows the update so you can watch)
+  selector:
+    matchLabels:              # which Pods this Deployment owns. Cannot be changed later.
+      app: lthms-web
+      track: blue
+  strategy:
+    type: RollingUpdate       # each colour is updated on its own; the Service switch is the release
+  template:                   # the Pod to create (same as Lesson 2, without the name)
+    metadata:
+      labels:
+        app: lthms-web
+        tier: web
+        track: blue
+        app.kubernetes.io/part-of: lthms
+    spec:
+      containers:
+        - name: frontend
+          image: __REGISTRY__/lthms-frontend:1.0.0
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          readinessProbe:     # only send traffic once /readyz answers (full details in Lesson 8)
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lthms-web-green
+  namespace: lthms
+  labels:
+    app: lthms-web
+    tier: web
+    track: green
+    app.kubernetes.io/part-of: lthms
+  annotations:
+    kubernetes.io/change-cause: "green: v2.0.0"     # shown by: kubectl rollout history deployment/lthms-web-green
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5     # old ReplicaSets kept for rollback
+  minReadySeconds: 5          # a new Pod must stay ready 5 s before it counts (slows the update so you can watch)
+  selector:
+    matchLabels:              # which Pods this Deployment owns. Cannot be changed later.
+      app: lthms-web
+      track: green
+  strategy:
+    type: RollingUpdate       # each colour is updated on its own; the Service switch is the release
+  template:                   # the Pod to create (same as Lesson 2, without the name)
+    metadata:
+      labels:
+        app: lthms-web
+        tier: web
+        track: green
+        app.kubernetes.io/part-of: lthms
+    spec:
+      containers:
+        - name: frontend
+          image: __REGISTRY__/lthms-frontend:2.0.0
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          readinessProbe:     # only send traffic once /readyz answers (full details in Lesson 8)
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lthms-web
+  namespace: lthms
+  labels:
+    app: lthms-web
+    app.kubernetes.io/part-of: lthms
+spec:
+  type: NodePort
+  selector:
+    app: lthms-web
+    track: blue               # ← live traffic goes to BLUE
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      nodePort: 30081
+---
+# Green's private test door: only you know about it. Test v2 here before switching.
+# kubectl port-forward service/lthms-web-preview 8081:8080   →   http://localhost:8081
+apiVersion: v1
+kind: Service
+metadata:
+  name: lthms-web-preview
+  namespace: lthms
+  labels:
+    app: lthms-web
+    app.kubernetes.io/part-of: lthms
+spec:
+  type: ClusterIP
+  selector:
+    app: lthms-web
+    track: green
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

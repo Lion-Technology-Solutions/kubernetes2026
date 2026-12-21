@@ -1,0 +1,30 @@
+# A ReplicaSet on its own: it keeps 3 copies of a Pod running, and that is all it does.
+# Delete a Pod: a new one appears. Change the image here: running Pods do NOT change.
+# That is why you use Deployments (they manage ReplicaSets for you) and rarely write a ReplicaSet yourself.
+# Labels use app: patient-rs, so the patient-service Service does not send it traffic.
+# apply:  kubectl apply -f manifests/examples/40-replicaset.yaml
+apiVersion: apps/v1
+kind: ReplicaSet
+metadata:
+  name: patient-rs
+  namespace: lthms
+  labels:
+    app: patient-rs
+    app.kubernetes.io/part-of: lthms
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: patient-rs
+  template:
+    metadata:
+      labels:
+        app: patient-rs
+        app.kubernetes.io/part-of: lthms
+    spec:
+      containers:
+        - name: patient
+          image: __REGISTRY__/lthms-patient-service:1.0.0
+          ports:
+            - name: http
+              containerPort: 8080

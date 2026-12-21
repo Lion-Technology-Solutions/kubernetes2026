@@ -10,10 +10,11 @@ Lab code for each lesson of the course.
 |---|---|---|
 | 1 · Why Kubernetes, and how a cluster works | [`01-kubeadm-cluster`](01-kubeadm-cluster/) | A 3-node kubeadm cluster on AWS with Terraform and Ansible |
 | 2 · Pods, Services, namespaces, YAML and kubectl | [`02-pods-services`](02-pods-services/) | Build and push the hospital app, run it as Pods behind Services |
+| 3 · Deployments and scaling | [`03-deployments-scaling`](03-deployments-scaling/) | ReplicaSets, Deployments, scaling, and releasing v2 with rolling update, recreate and blue/green |
 
 **The course app:** [`lthms`](lthms/), the LionTech Health Management System: a frontend and five microservices (patients, doctors, appointments, billing, pharmacy). `lthms/build-push.sh` builds and pushes every image to Docker Hub and Amazon ECR and generates each lesson's manifests. Every lesson runs this same app.
 
-Each lesson folder starts with its number, so `cd 01<Tab>` or `cd 02<Tab>` takes you straight there.
+Each lesson folder starts with its number, so `cd 01<Tab>`, `cd 02<Tab>` or `cd 03<Tab>` takes you straight there.
 
 ### Already cloned the repo before 18 Dec 2026?
 

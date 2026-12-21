@@ -163,6 +163,7 @@ def create_app(service, schema, seed=None):
                 'path': request.path, 'status': response.status_code,
                 'ms': round((time.perf_counter() - g.get('started', time.perf_counter())) * 1000, 1)}))
         response.headers['X-Served-By'] = socket.gethostname()
+        response.headers['X-App-Version'] = VERSION
         return response
 
     @app.get('/healthz')

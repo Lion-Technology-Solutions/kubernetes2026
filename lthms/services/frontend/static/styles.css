@@ -97,3 +97,12 @@ button:hover { filter: brightness(.96); }
   .env { display: none; }
   main { padding: 16px; }
 }
+
+/* Version badge: shows which release answered (Lesson 3: rolling updates, blue/green) */
+.topbar-right { display: flex; align-items: center; gap: 10px; }
+.version { background: var(--navy); color: #fff; border-radius: 999px; padding: 4px 12px; font-size: .8rem; font-weight: 700; }
+
+/* LTHMS 2.x: new green theme, so you can see the new version the moment it reaches your browser */
+body.v2 { --navy: #0b4f3c; --navy-2: #12694f; --blue: #128a5c; }
+body.v2 .version { background: var(--green); }
+body.v2 .banner { background: #d9f7e8; color: #0b4f3c; }

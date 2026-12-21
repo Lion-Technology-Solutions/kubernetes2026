@@ -1,0 +1,281 @@
+# Lesson 3 · Deployments and scaling
+
+LionTech Academy · Kubernetes: From Basics to Production · Monday 21 December 2026
+
+In Lesson 2 the hospital app ran as bare Pods: delete one and it was gone. Today every service becomes a
+**Deployment**, you **scale** it by hand, and you release **LTHMS 2.0.0** three ways:
+**rolling update**, **recreate** and **blue/green**. You also break a release on purpose and **roll it back**.
+
+```
+Deployment ──owns──► ReplicaSet (v1) ──owns──► Pod  Pod  Pod
+     │
+     └─ new image ──► ReplicaSet (v2) ──owns──► Pod  Pod  Pod      (the old ReplicaSet is kept for rollback)
+```
+
+You can see which version answered: **v1.0.0** is navy, **v2.0.0** is green with a "New in LTHMS 2.0" banner.
+
+## The files
+
+| File | What it does |
+|---|---|
+| `templates/00-namespace.yaml` | namespace `lthms` (same as Lesson 2) |
+| `templates/10-deployments-v1.yaml` | the 6 services as Deployments, version **1.0.0** (frontend and patient ×3, the rest ×2) |
+| `templates/20-services.yaml` | the same Services as Lesson 2 (frontend on NodePort **30080**) |
+| `templates/strategies/30-rolling-update-frontend-v2.yaml` | frontend → **2.0.0** with **RollingUpdate** (maxSurge 1, maxUnavailable 0) |
+| `templates/strategies/31-recreate-billing-v2.yaml` | billing → **2.0.0** with **Recreate** |
+| `templates/strategies/32-blue-green.yaml` | `lthms-web-blue` (1.0.0) + `lthms-web-green` (2.0.0) + Service `lthms-web` on NodePort **30081** → blue |
+| `templates/strategies/33-blue-green-switch-to-green.yaml` | the same Service, selector `track: green`: the release |
+| `templates/examples/40-replicaset.yaml` | a ReplicaSet on its own, to see what it does and what it does not do |
+| `templates/examples/41-resize-pod.yaml` | bonus: resize a running Pod's CPU without a restart |
+| `watch-versions.sh` | asks the app twice a second which **version** and **Pod** answered |
+
+As in Lesson 2, `templates/` hold `__REGISTRY__`. `../lthms/build-push.sh` writes the real files into
+`manifests/`. Always apply from `manifests/`.
+
+## Lab
+
+### 0 · Start your cluster (about 10 minutes)
+
+```bash
+cd kubernetes2026
+git pull
+cd 01-kubeadm-cluster
+./startup.sh -n yourname
+export KUBECONFIG=$PWD/kubeconfig
+```
+
+### 1 · Build version 1.0.0 and version 2.0.0
+
+The images from Lesson 2 work, but rebuild 1.0.0 so it has the new version badge:
+
+```bash
+cd ../lthms
+./build-push.sh -u <your-dockerhub-user> -t 1.0.0      # add --no-ecr to save time today
+./build-push.sh -u <your-dockerhub-user> -t 2.0.0
+ls ../03-deployments-scaling/manifests ../03-deployments-scaling/manifests/strategies
+```
+
+Check: on Docker Hub each `lthms-*` repository now has the tags `1.0.0` and `2.0.0`.
+
+### 2 · Remove last lesson's bare Pods
+
+```bash
+cd ../03-deployments-scaling
+kubectl delete -f ../02-pods-services/manifests/ --recursive --ignore-not-found
+kubectl get pods -A | grep lthms        # nothing left
+```
+
+### 3 · A ReplicaSet on its own
+
+```bash
+kubectl apply -f manifests/00-namespace.yaml
+kubectl config set-context --current --namespace=lthms
+kubectl apply -f manifests/examples/40-replicaset.yaml
+kubectl get rs,pods -l app=patient-rs
+kubectl delete pod <one-of-the-patient-rs-pods>
+kubectl get pods -l app=patient-rs              # a new Pod already replaced it: self-healing
+kubectl scale rs patient-rs --replicas=5
+kubectl get pods -l app=patient-rs
+```
+
+Now change the image in the ReplicaSet and see what happens to the running Pods:
+
+```bash
+kubectl set image rs/patient-rs patient=busybox:1.37
+kubectl get pods -l app=patient-rs -o custom-columns=POD:.metadata.name,IMAGE:.spec.containers[0].image
+```
+
+Every Pod still runs the old image. A ReplicaSet keeps a **count**; it never **updates** Pods. That is the
+Deployment's job.
+
+```bash
+kubectl delete rs patient-rs
+```
+
+### 4 · The whole app as Deployments (v1.0.0)
+
+```bash
+kubectl apply -f manifests/20-services.yaml -f manifests/10-deployments-v1.yaml
+kubectl get deployments
+kubectl get rs
+kubectl get pods -o wide
+../01-kubeadm-cluster/app-urls.sh
+```
+
+Open the app: the badge at the top right says **v1.0.0**. Open **System**: refresh a few times and
+watch the patient and frontend Pod names change: 3 replicas behind one Service.
+
+Read the names: `frontend-6d9c7b9f6-x2kq4` = Deployment `frontend` + ReplicaSet hash `6d9c7b9f6` + Pod suffix.
+
+```bash
+kubectl describe deployment frontend          # StrategyType, RollingUpdateStrategy, Events
+```
+
+### 5 · Self-healing and scaling by hand
+
+```bash
+kubectl delete pod -l app=patient --wait=false
+kubectl get pods -l app=patient -w           # 3 new Pods appear. Ctrl+C
+```
+
+Scale up, then down, three ways:
+
+```bash
+kubectl scale deployment patient --replicas=5                 # 1 · command
+kubectl get endpointslices -l kubernetes.io/service-name=patient-service   # 5 endpoints
+kubectl edit deployment patient                               # 2 · edit: change replicas to 4, save
+# 3 · declarative (best): set replicas: 3 for patient in templates/10-deployments-v1.yaml, re-render, apply
+kubectl scale deployment pharmacy --replicas=0                # the Pharmacy page: unavailable
+kubectl scale deployment pharmacy --replicas=2                # back
+```
+
+Scaling never creates a new ReplicaSet: `kubectl get rs` shows the same names. Only a change to the Pod
+**template** (image, env, labels...) creates a new ReplicaSet.
+
+### 6 · Strategy 1 · Rolling update (frontend → 2.0.0)
+
+Open **three terminals** (each with `export KUBECONFIG=...`):
+
+```bash
+# terminal 2
+./watch-versions.sh
+# terminal 3
+kubectl get pods -l app=frontend -w
+```
+
+```bash
+# terminal 1: release
+kubectl apply -f manifests/strategies/30-rolling-update-frontend-v2.yaml
+kubectl rollout status deployment/frontend
+```
+
+Watch terminal 2: **v1.0.0** and **v2.0.0** answer side by side, then only **v2.0.0**, and never "no answer".
+Refresh the browser: the app turns **green**. Then:
+
+```bash
+kubectl get rs -l app=frontend               # old ReplicaSet scaled to 0, kept for rollback
+kubectl rollout history deployment/frontend
+```
+
+Now the patient service, the imperative way:
+
+```bash
+IMG=$(kubectl get deploy patient -o jsonpath='{.spec.template.spec.containers[0].image}')
+kubectl set image deployment/patient patient=${IMG%:*}:2.0.0
+kubectl annotate deployment patient kubernetes.io/change-cause="v2.0.0: kubectl set image" --overwrite
+kubectl rollout status deployment/patient
+./watch-versions.sh -a                       # every service's version. Ctrl+C
+```
+
+### 7 · A bad release and a rollback
+
+```bash
+IMG=$(kubectl get deploy frontend -o jsonpath='{.spec.template.spec.containers[0].image}')
+kubectl set image deployment/frontend frontend=${IMG%:*}:2.0.1      # this tag does not exist
+kubectl rollout status deployment/frontend --timeout=60s             # it never finishes
+kubectl get pods -l app=frontend             # 1 new Pod: ErrImagePull / ImagePullBackOff
+```
+
+The app still answers (terminal 2): with `maxUnavailable: 0` the old Pods keep running until a new one is ready.
+
+```bash
+kubectl rollout undo deployment/frontend                      # back to the previous revision (2.0.0)
+kubectl rollout history deployment/frontend
+kubectl rollout undo deployment/frontend --to-revision=1      # all the way back to 1.0.0
+kubectl rollout status deployment/frontend
+```
+
+Pause and resume, to batch several changes into one rollout:
+
+```bash
+kubectl rollout pause deployment/frontend
+kubectl set image deployment/frontend frontend=${IMG%:*}:2.0.0
+kubectl set env deployment/frontend BANNER_MESSAGE="Version 2 is live"
+kubectl rollout resume deployment/frontend    # one rollout with both changes
+```
+
+### 8 · Strategy 2 · Recreate (billing → 2.0.0)
+
+```bash
+# terminal 2
+./watch-versions.sh -a
+# terminal 3
+kubectl get pods -l app=billing -w
+# terminal 1
+kubectl apply -f manifests/strategies/31-recreate-billing-v2.yaml
+```
+
+Both billing Pods stop **first** (`billing:down` in terminal 2, and the Billing page says
+*billing-service is unavailable*), then the two v2 Pods start. Short downtime, but never two versions at once.
+
+### 9 · Strategy 3 · Blue/green (port 30081)
+
+```bash
+kubectl apply -f manifests/strategies/32-blue-green.yaml
+kubectl get deploy,pods -l app=lthms-web -L track
+./watch-versions.sh -s lthms-web             # terminal 2: only v1.0.0 (blue)
+```
+
+Open `http://<any-node-ip>:30081`: navy, v1.0.0. Test green privately before anyone sees it:
+
+```bash
+kubectl port-forward service/lthms-web-preview 8081:8080     # http://localhost:8081 is green. Ctrl+C
+```
+
+The release: one word in the Service selector.
+
+```bash
+kubectl apply -f manifests/strategies/33-blue-green-switch-to-green.yaml
+kubectl describe service lthms-web | grep -i selector
+```
+
+Every request switches to **v2.0.0** at once. Something wrong? Roll back instantly:
+
+```bash
+kubectl patch service lthms-web -p '{"spec":{"selector":{"track":"blue"}}}'
+```
+
+When green is good, remove blue: `kubectl delete deployment lthms-web-blue`.
+
+### 10 · Bonus · Resize a Pod in place (new in Kubernetes 1.35)
+
+Scaling **out** adds Pods. Resizing **up** gives one Pod more CPU or memory, now without a restart:
+
+```bash
+kubectl apply -f manifests/examples/41-resize-pod.yaml
+kubectl patch pod resize-demo --subresource resize \
+  -p '{"spec":{"containers":[{"name":"app","resources":{"requests":{"cpu":"200m"},"limits":{"cpu":"400m"}}}]}}'
+kubectl get pod resize-demo -o jsonpath='{.status.containerStatuses[0].resources}{"\n"}'
+kubectl get pod resize-demo          # RESTARTS is still 0
+kubectl delete pod resize-demo
+```
+
+### 11 · Clean up (always)
+
+```bash
+kubectl config set-context --current --namespace=default
+kubectl delete namespace lthms
+cd ../01-kubeadm-cluster && ./destroy.sh
+```
+
+## Which strategy when?
+
+| Strategy | How | Downtime | Two versions at once | Rollback | Extra capacity |
+|---|---|---|---|---|---|
+| RollingUpdate | built in (default) | none | yes, briefly | `kubectl rollout undo` (gradual) | +maxSurge Pods |
+| Recreate | built in | yes, short | never | redeploy old version | none |
+| Blue/green | 2 Deployments + 1 Service | none | yes, but only one gets traffic | switch the selector back (instant) | double |
+
+## If something goes wrong
+
+| Symptom | Fix |
+|---|---|
+| `ImagePullBackOff` on 2.0.0 | Tag 2.0.0 not pushed: `../lthms/build-push.sh -u <user> -t 2.0.0`. On Docker Hub, the repositories must be public. |
+| App never turns green | Browser cache: hard refresh (Ctrl+Shift+R). Check `kubectl get deploy frontend -o wide` shows `:2.0.0`. |
+| `rollout status` waits forever | `kubectl describe pod` on the new Pod. Wrong tag? `kubectl rollout undo`. |
+| `field is immutable` on apply | A Deployment's `selector` cannot change. Delete the Deployment and apply again. |
+| watch-versions.sh: "no NodePort" | Apply `manifests/20-services.yaml` (or `32-blue-green.yaml` for `-s lthms-web`). |
+| Port 30081 does not open | Lesson 1's firewall opens 30000–32767 to your IP. Re-run `../01-kubeadm-cluster/startup.sh` if your IP changed. |
+| Data differs between refreshes | Each replica has its own small demo database (SQLite) for now. Lesson 6 moves the data to PostgreSQL. |
+
+**Next lesson (Tuesday 22 December):** Services and networking: ClusterIP, NodePort and LoadBalancer in depth, DNS, and port-forward.
