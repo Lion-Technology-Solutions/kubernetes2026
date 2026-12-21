@@ -91,8 +91,23 @@ class Database:
         data_dir = os.environ.get('DATA_DIR', '/tmp')
         self.path = None if self.postgres else os.path.join(data_dir, f'{service}.db')
         self.kind = 'postgresql' if self.postgres else 'sqlite'
+        self.service = service
         self.ready = False
         self.lock = threading.Lock()
+
+    @contextmanager
+    def setup_lock(self):
+        """With PostgreSQL many Pods share one database: let only one of them create tables and demo data at a time."""
+        if not self.postgres:
+            yield
+            return
+        import psycopg
+        with psycopg.connect(self.url, autocommit=True, connect_timeout=3) as conn:
+            conn.execute('SELECT pg_advisory_lock(hashtext(%s))', (self.service,))
+            try:
+                yield
+            finally:
+                conn.execute('SELECT pg_advisory_unlock(hashtext(%s))', (self.service,))
 
     @property
     def pk(self):
@@ -153,10 +168,11 @@ def create_app(service, schema, seed=None):
         with db.lock:
             if db.ready:
                 return True
-            for statement in schema(db):
-                db.run(statement)
-            if seed and os.environ.get('SEED_DEMO_DATA', 'true').lower() != 'false':
-                seed(db)
+            with db.setup_lock():
+                for statement in schema(db):
+                    db.run(statement)
+                if seed and os.environ.get('SEED_DEMO_DATA', 'true').lower() != 'false':
+                    seed(db)
             db.ready = True
             log.info(json.dumps({'time': now(), 'service': service, 'event': 'database ready', 'database': db.kind}))
         return True

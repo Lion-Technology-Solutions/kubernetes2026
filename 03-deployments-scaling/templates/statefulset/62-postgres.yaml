@@ -1,0 +1,95 @@
+# Lesson 3 part 2 · PostgreSQL for the hospital app, as a StatefulSet.
+# One shared database instead of a small SQLite file inside every Pod:
+# all replicas see the same patients, and the data survives Pod restarts.
+# The apps reach it at postgres-0.postgres (stable DNS from the headless Service).
+# apply:   kubectl apply -f manifests/statefulset/62-postgres.yaml
+# connect: kubectl set env deployment --all --from=secret/postgres --keys=DATABASE_URL
+#
+# Class demo password only. Secrets are covered properly in Lesson 5.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: postgres
+  namespace: lthms
+  labels:
+    app: postgres
+    app.kubernetes.io/part-of: lthms
+type: Opaque
+stringData:
+  POSTGRES_USER: lthms
+  POSTGRES_PASSWORD: lthms-class-demo
+  POSTGRES_DB: lthms
+  DATABASE_URL: postgresql://lthms:lthms-class-demo@postgres-0.postgres:5432/lthms
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: lthms
+  labels:
+    app: postgres
+    app.kubernetes.io/part-of: lthms
+spec:
+  clusterIP: None             # headless: postgres-0.postgres.lthms.svc.cluster.local
+  selector:
+    app: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: lthms
+  labels:
+    app: postgres
+    app.kubernetes.io/part-of: lthms
+spec:
+  serviceName: postgres
+  replicas: 1                 # one primary. Replicas need a database operator (later in the course)
+  selector:
+    matchLabels:
+      app: postgres
+  updateStrategy:
+    type: RollingUpdate
+  persistentVolumeClaimRetentionPolicy:   # what happens to the disks (stable since v1.32)
+    whenDeleted: Retain       # delete the StatefulSet: keep the data
+    whenScaled: Retain        # scale down: keep the data
+  template:
+    metadata:
+      labels:
+        app: postgres
+        app.kubernetes.io/part-of: lthms
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          envFrom:
+            - secretRef:
+                name: postgres
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata   # a sub-folder, so the volume's lost+found is not in the way
+          ports:
+            - name: postgres
+              containerPort: 5432
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB"]
+            periodSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          app: postgres
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 1Gi

@@ -1,0 +1,73 @@
+# Lesson 3 part 2 · a small StatefulSet to SEE the 4 guarantees:
+#   stable names (web-0, web-1, web-2), stable DNS (web-0.web), one disk per Pod, a fixed order.
+# Each Pod writes "first started on <name> at <time>" to ITS OWN disk the first time only,
+# and serves it on port 8080. Delete a Pod: it comes back with the same name and the same file.
+# Needs a StorageClass called local-path (README step 12.1).
+# apply:  kubectl apply -f manifests/statefulset/61-web-statefulset.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: lthms
+  labels:
+    app: web
+    app.kubernetes.io/part-of: lthms
+spec:
+  clusterIP: None             # headless: no single IP, one DNS name per Pod (web-0.web, web-1.web ...)
+  selector:
+    app: web
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: web
+  namespace: lthms
+  labels:
+    app: web
+    app.kubernetes.io/part-of: lthms
+spec:
+  serviceName: web            # the headless Service above
+  replicas: 3
+  podManagementPolicy: OrderedReady   # web-0, then web-1, then web-2 (the default)
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+        app.kubernetes.io/part-of: lthms
+    spec:
+      containers:
+        - name: web
+          image: busybox:1.37
+          command: ["sh", "-c"]
+          args:
+            - |
+              [ -f /data/index.html ] || echo "first started on $(hostname) at $(date)" > /data/index.html
+              exec httpd -f -p 8080 -h /data
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 3
+          volumeMounts:
+            - name: data
+              mountPath: /data
+  volumeClaimTemplates:       # one PersistentVolumeClaim per Pod: data-web-0, data-web-1 ...
+    - metadata:
+        name: data
+        labels:
+          app: web
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 100Mi

@@ -42,6 +42,8 @@ v2 only adds fields, so old and new Pods can run together. That is the rule that
 | `templates/strategies/33-blue-green-switch-to-green.yaml` | the same Service, selector `track: green`: the release |
 | `templates/examples/40-replicaset.yaml` | a ReplicaSet on its own, to see what it does and what it does not do |
 | `templates/examples/41-resize-pod.yaml` | bonus: resize a running Pod's CPU without a restart |
+| `templates/statefulset/61-web-statefulset.yaml` | Part 2: a small StatefulSet `web` (3 Pods, headless Service, one disk each) |
+| `templates/statefulset/62-postgres.yaml` | Part 2: PostgreSQL 17 as a StatefulSet + headless Service + Secret, for the hospital app |
 | `watch-versions.sh` | asks the app twice a second which **version** and **Pod** answered |
 
 As in Lesson 2, `templates/` hold `__REGISTRY__`. `../lthms/build-push.sh` writes the real files into
@@ -270,7 +272,125 @@ kubectl get pod resize-demo          # RESTARTS is still 0
 kubectl delete pod resize-demo
 ```
 
-### 11 · Clean up (always)
+## Part 2 · StatefulSets
+
+A Deployment is for apps that forget. A **StatefulSet** is for apps that remember: each Pod keeps a fixed
+name (`web-0`), a fixed DNS name (`web-0.web`), its own disk, and Pods start and stop in order.
+
+### 12 · A StatefulSet step by step
+
+**12.1 Storage.** A StatefulSet asks for a disk per Pod. Our kubeadm cluster has no storage yet, so install
+the small `local-path` provisioner (it creates each disk as a folder on the node):
+
+```bash
+kubectl apply -f https://raw.githubusercontent.com/rancher/local-path-provisioner/v0.0.30/deploy/local-path-storage.yaml
+kubectl get storageclass                       # local-path
+kubectl -n local-path-storage get pods         # Running
+```
+
+**12.2 Create it and watch the order.**
+
+```bash
+kubectl get pods -l app=web -w                 # terminal 2
+kubectl apply -f manifests/statefulset/61-web-statefulset.yaml
+```
+
+`web-0` starts first; `web-1` waits until `web-0` is Ready; then `web-2`. Then:
+
+```bash
+kubectl get sts web
+kubectl get pvc                                # data-web-0, data-web-1, data-web-2: Bound
+```
+
+**12.3 Same name, same disk.**
+
+```bash
+kubectl exec web-1 -- cat /data/index.html     # "first started on web-1 at ..."
+kubectl delete pod web-1
+kubectl get pods -l app=web                    # web-1 is back: same name
+kubectl exec web-1 -- cat /data/index.html     # the SAME time: its own disk came back
+```
+
+**12.4 Stable DNS.**
+
+```bash
+kubectl run dns --rm -it --image=busybox:1.37 --restart=Never -- sh
+  nslookup web                 # headless: one address per Pod
+  nslookup web-0.web           # exactly one Pod
+  wget -qO- web-2.web:8080     # ask web-2 only
+  exit
+```
+
+**12.5 Scale in order.**
+
+```bash
+kubectl scale sts web --replicas=5             # web-3, then web-4
+kubectl scale sts web --replicas=2             # web-4, web-3, web-2 removed, highest first
+kubectl get pvc                                # all 5 disks are still there
+kubectl scale sts web --replicas=3             # web-2 comes back with its old disk
+kubectl exec web-2 -- cat /data/index.html
+```
+
+**12.6 Delete: the data stays.**
+
+```bash
+kubectl delete -f manifests/statefulset/61-web-statefulset.yaml
+kubectl get pvc                                # still there, by design
+kubectl delete pvc -l app=web                  # now the data is really gone
+```
+
+### 13 · PostgreSQL for the hospital app
+
+Until now each Pod kept its own small SQLite file: 3 patient Pods, 3 different lists. Now they share one
+database that survives restarts.
+
+```bash
+kubectl apply -f manifests/statefulset/62-postgres.yaml
+kubectl get pods -l app=postgres -w            # postgres-0 Running 1/1. Ctrl+C
+kubectl get pvc data-postgres-0
+```
+
+Point every service at it (each Deployment does a rolling update):
+
+```bash
+kubectl set env deployment --all --from=secret/postgres --keys=DATABASE_URL
+kubectl rollout status deployment/patient
+```
+
+Open the app:
+
+- **System**: the *Database* column now says **postgresql** for every service.
+- **Patients**: register a patient, then refresh many times: every patient Pod shows them.
+
+The data survives the database Pod:
+
+```bash
+kubectl delete pod postgres-0
+kubectl get pods -l app=postgres -w            # postgres-0 comes back, same disk
+```
+
+Refresh **Patients**: your patient is still there.
+
+```bash
+kubectl exec -it postgres-0 -- psql -U lthms -d lthms -c '\dt'                # the hospital's tables
+kubectl exec -it postgres-0 -- psql -U lthms -d lthms -c 'SELECT mrn, first_name FROM patients;'
+```
+
+Going back to SQLite: `kubectl set env deployment --all DATABASE_URL-`
+
+### StatefulSet commands
+
+| Command | What it does |
+|---|---|
+| `kubectl get sts` | list StatefulSets |
+| `kubectl describe sts <name>` | details and Events |
+| `kubectl scale sts <name> --replicas=N` | add or remove Pods, in order |
+| `kubectl rollout status / history / undo sts/<name>` | updates, one Pod at a time, highest number first |
+| `kubectl get pvc` | the disks: `data-<name>-0`, `data-<name>-1` ... |
+| `kubectl delete sts <name>` | Pods go, disks (PVCs) stay |
+| `kubectl delete pvc -l app=<label>` | delete the data, on purpose |
+
+### 14 · Clean up (always)
 
 ```bash
 kubectl config set-context --current --namespace=default
@@ -296,6 +416,9 @@ cd ../01-kubeadm-cluster && ./destroy.sh
 | `field is immutable` on apply | A Deployment's `selector` cannot change. Delete the Deployment and apply again. |
 | watch-versions.sh: "no NodePort" | Apply `manifests/20-services.yaml` (or `32-blue-green.yaml` for `-s lthms-web`). |
 | Port 30081 does not open | Lesson 1's firewall opens 30000–32767 to your IP. Re-run `../01-kubeadm-cluster/startup.sh` if your IP changed. |
-| Data differs between refreshes | Each replica has its own small demo database (SQLite) for now. Lesson 6 moves the data to PostgreSQL. |
+| Data differs between refreshes | Each replica has its own small SQLite database. Step 13 moves the data to PostgreSQL. |
+| PVC stays `Pending` | No StorageClass: do step 12.1. Check `kubectl get storageclass` shows `local-path`. |
+| `postgres-0` restarts: "directory exists but is not empty" | `PGDATA` must be a sub-folder (it is in 62-postgres.yaml). Delete the PVC and apply again. |
+| Services show "unavailable" after `set env` | `postgres-0` not Ready yet: `kubectl get pods -l app=postgres`. Wait for 1/1, then refresh. |
 
 **Next lesson (Tuesday 22 December):** Services and networking: ClusterIP, NodePort and LoadBalancer in depth, DNS, and port-forward.
