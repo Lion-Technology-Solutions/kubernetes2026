@@ -12,6 +12,26 @@ step, from the VPC to the Pod, then route by URL path with an **Ingress** and an
 
 ![Architecture: users → internet gateway → NLB → target group (EC2 nodes) → kube-proxy → Pods](docs/architecture.png)
 
+## How a VPC works
+
+![VPC: region, VPC, 2 Availability Zones, public and private subnets, internet gateway, route tables, NAT gateway, security groups](docs/vpc.png)
+
+| Part | What it is | In our EKS lab |
+|---|---|---|
+| VPC + CIDR | your private network in AWS, an address range | `10.40.0.0/16` |
+| Availability Zone | a separate data centre in the region | 2 AZs, so one failing does not stop the app |
+| Subnet | a slice of the VPC in one AZ | 2 public subnets, `10.40.0.0/20` and `10.40.16.0/20` |
+| Internet gateway | the VPC's door to the internet | 1 |
+| Route table | where traffic goes (`0.0.0.0/0` → internet gateway or NAT) | public: `0.0.0.0/0` → internet gateway |
+| NAT gateway | lets private subnets reach out, never in | none, to keep the lab cheap |
+| Security group | a firewall on each server or load balancer | nodes accept NodePorts from inside the VPC |
+
+A subnet is **public** because its route table sends `0.0.0.0/0` to the internet gateway, not because of its name.
+Production EKS usually puts nodes in private subnets and only load balancers in public ones.
+
+A request travels: internet gateway → route table → load balancer → security group → EC2 node → Pod.
+If it is blocked, check them in that order ([diagram](docs/vpc-request-path.png)).
+
 ## How a load balancer is born: 5 phases
 
 | Phase | What happens | Diagram |
